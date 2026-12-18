@@ -18,7 +18,8 @@ import {
   Radio,
   LogOut,
 } from "lucide-react";
-import { Login, Park } from "./Brand";
+import { Login } from "./Brand";
+import { Park } from "./Park";
 import { Board, Members, Join, Rules, Account } from "./Community";
 import { Voting } from "./Voting";
 import { Meetings } from "./Meeting";

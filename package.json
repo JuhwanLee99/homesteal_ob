@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "share-card": "tsx scripts/share-card.tsx",
     "dev:demo": "vite --mode demo --host 127.0.0.1",
     "build": "npm run check && vite build && npm --prefix functions run build",
     "check": "tsc --noEmit",

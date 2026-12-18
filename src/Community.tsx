@@ -566,6 +566,7 @@ export function Board({ kind }: { kind: Article["kind"] }) {
       {displayed.map((x) => (
         <details
           id={"post-" + x.id}
+          data-kind={kind}
           className={"card article" + (x.important ? " pinned" : "")}
           open={x.id === active}
           key={x.id + "/" + (active || "")}

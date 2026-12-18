@@ -971,7 +971,6 @@ summary em {
 .article.pinned {
   border-color: #ddc1b2;
   background: linear-gradient(100deg, #fffaf0, white 68%);
-  box-shadow: inset 4px 0 var(--wine);
 }
 .article.pinned summary em {
   background: var(--wine);
@@ -1006,6 +1005,8 @@ summary em {
 }
 .article .ballot {
   background: white;
+}
+.article[data-kind="일정"] .ballot {
   border-left: 4px solid var(--gold);
 }
 .event-place strong {

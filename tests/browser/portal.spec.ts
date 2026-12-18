@@ -463,6 +463,10 @@ test("고정 공지 안의 투표와 투표 페이지는 같은 집계와 마감
   ).toBeVisible();
   await expect(admin.locator("main .article").first()).toContainText(title);
   await expect(admin.locator("main .article[open]")).toHaveCount(0);
+  for (const post of await admin.locator("main .article").all()) {
+    await expect(post).not.toHaveCSS("box-shadow", /inset/);
+    await expect(post).toHaveCSS("border-left-width", "1px");
+  }
   await fit(admin);
   await admin.screenshot({ path: "test-results/notice-list.png" });
   await admin
@@ -474,6 +478,8 @@ test("고정 공지 안의 투표와 투표 페이지는 같은 집계와 마감
   await user.getByRole("link", { name: /봄 정기모임 안내/ }).click();
   const card = user.locator(".article").filter({ hasText: title });
   await expect(card.getByText("희망하는 모임 시간")).toBeVisible();
+  await expect(card.locator(".ballot")).toHaveCSS("border-left-width", "1px");
+  await expect(card.locator("summary em")).toHaveText("중요 공지");
   await fit(user);
   await user.screenshot({
     path: "test-results/notice-poll.png",

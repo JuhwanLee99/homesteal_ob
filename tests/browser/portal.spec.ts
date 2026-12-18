@@ -63,6 +63,11 @@ test("모바일 정회원의 투표와 PC 실시간 집계", async ({ browser })
   await member.getByText("회의 입장").click();
   await expect(member.getByText("5 / 8명 참여")).toBeVisible();
   await fit(member);
+  await member.locator(".agenda-toggle").click();
+  await expect(member.getByRole("radio")).toHaveCount(0);
+  await member.getByRole("button", { name: /현재 투표로 이동/ }).click();
+  await expect(member.locator(".agenda-toggle")).toBeFocused();
+  await member.evaluate(() => window.scrollTo(0, 0));
 
   member.on("dialog", async (d) => d.accept());
   await member.getByText("찬성", { exact: true }).click();
@@ -73,7 +78,7 @@ test("모바일 정회원의 투표와 PC 실시간 집계", async ({ browser })
   await member.getByRole("button", { name: "투표 제출" }).click();
   await expect(member.getByText(/정상 접수됐습니다/)).toBeVisible();
   await expect(host.getByText("6 / 8명 참여")).toBeVisible();
-  await host.getByRole("button", { name: "마감", exact: true }).click();
+  await host.getByRole("button", { name: "투표 마감", exact: true }).click();
   await host
     .locator("dialog[open] button[type=submit],dialog[open] form button")
     .last()
@@ -237,7 +242,7 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   await sample.close();
   await enter(host, "captain");
   await host.getByText("회의 입장").click();
-  await host.getByText("자료 등록").click();
+  await host.getByText("회의자료 등록").click();
   await expect(host.getByRole("dialog")).not.toContainText(/서울|미국/);
   await expect(host.getByRole("dialog")).toContainText("25MB");
   await host.getByLabel("자료명").fill("발표 연습");
@@ -253,6 +258,7 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   });
   await host.locator('select[name="pdfScope"]').selectOption("준회원");
   await host.locator("dialog[open] form button").click();
+  await host.getByText("자료 목록과 다운로드").click();
   await expect(host.getByText("원본 저장")).toBeVisible({ timeout: 10000 });
   await assertDownload(host, "원본 저장", "slides.pptx", Buffer.from("sample"));
   await assertDownload(host, "PDF 저장", "slides.pdf", pdf);
@@ -280,12 +286,140 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
     path: "test-results/meeting.png",
     fullPage: true,
   });
+  await projector.getByRole("button", { name: "전체 화면 보기" }).click();
+  const publicView = projector.locator(".slide-surface");
+  await publicView
+    .getByRole("button", { name: "안건 목록 열기", exact: true })
+    .click();
+  await expect(publicView.locator(".agenda-item").first()).toBeVisible();
+  await expect(publicView.getByRole("radio")).toHaveCount(0);
+  await expect(
+    publicView.getByRole("button", {
+      name: /투표 시작|무효 처리|투표 제출|판정 기준/,
+    }),
+  ).toHaveCount(0);
+  await publicView.getByRole("button", { name: "전체 화면 종료" }).click();
   await projector.close();
   await enter(guest, "rookie");
   await guest.getByText("회의 입장").click();
   await expect(guest.locator("canvas")).toBeVisible();
+  await guest.getByText("자료 목록과 다운로드").click();
   await expect(guest.getByText("원본 저장")).toHaveCount(0);
   await assertDownload(guest, "PDF 저장", "slides.pdf", pdf);
+  await host.getByRole("button", { name: "안건 등록", exact: true }).click();
+  const add = host.getByRole("dialog");
+  await add.getByLabel("안건명").fill("정기 교류전 개최의 건");
+  await add.getByLabel("기명 투표로 진행").check();
+  await add.getByRole("button", { name: "안건 등록", exact: true }).click();
+  await expect(add).toHaveCount(0);
+  const material = host.locator(".file-list");
+  await material.locator("summary").click();
+  await host.setViewportSize({ width: 1440, height: 880 });
+  await host.evaluate(() => window.scrollTo(0, 0));
+  await host.screenshot({ path: "test-results/meeting-host.png" });
+  await host.getByRole("button", { name: "전체 화면 발표" }).click();
+  const full = host.locator(".slide-surface");
+  await expect(full.locator("canvas")).toBeVisible();
+  await expect(full.locator(".agenda-drawer")).toHaveCount(0);
+  await expect
+    .poll(() =>
+      host.evaluate(
+        () => !!document.fullscreenElement || !document.fullscreenEnabled,
+      ),
+    )
+    .toBe(true);
+  await host.keyboard.press("ArrowRight");
+  await expect(full.getByText(/2 \/ 2 쪽/)).toBeVisible();
+  await expect(guest.getByText(/2 \/ 2 쪽/)).toBeVisible();
+  await full.getByLabel("발표 쪽 선택").selectOption("1");
+  await expect(guest.getByText(/1 \/ 2 쪽/)).toBeVisible();
+  await full
+    .getByRole("button", { name: "안건 목록 열기", exact: true })
+    .click();
+  const sidebar = full.locator(".agenda-drawer");
+  await expect(
+    sidebar.getByRole("button", { name: "안건 목록 닫기" }),
+  ).toBeFocused();
+  await sidebar.getByRole("button", { name: /정기 교류전/ }).click();
+  const actOnPanel = async (name: string) => {
+    await sidebar.getByRole("button", { name, exact: true }).click();
+    const modal = sidebar.locator("dialog[open]");
+    await modal.getByRole("button", { name, exact: true }).click();
+    await expect(modal).toHaveCount(0);
+  };
+  await actOnPanel("투표 시작");
+  await expect(sidebar.getByText("투표 중", { exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("radio")).toHaveCount(0);
+  const voter = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await enter(voter, "batter");
+  await voter.getByText("회의 입장").click();
+  voter.once("dialog", (d) => d.accept());
+  await voter.getByRole("radio", { name: "찬성", exact: true }).check();
+  await voter.getByRole("button", { name: "투표 제출", exact: true }).click();
+  await expect(voter.getByText(/정상 접수됐습니다/)).toBeVisible();
+  await expect(sidebar.getByText("1 / 8명 참여")).toBeVisible();
+  await expect(sidebar.locator(".results")).toHaveCount(0);
+  await expect(sidebar).not.toContainText("김타자");
+  await voter.close();
+  await sidebar.getByRole("button", { name: "안건 목록 닫기" }).focus();
+  await host.keyboard.press("ArrowRight");
+  await expect(full.getByText(/2 \/ 2 쪽/)).toBeVisible();
+  await host.keyboard.press("ArrowLeft");
+  await expect(full.getByText(/1 \/ 2 쪽/)).toBeVisible();
+  await host.waitForFunction(() => {
+    const c = document.querySelector<HTMLCanvasElement>(".slide-fit canvas");
+    return (
+      c &&
+      c.width > 2000 &&
+      c.getContext("2d")!.getImageData(2, 2, 1, 1).data[0] > 75
+    );
+  });
+  await expect(sidebar.getByRole("button", { name: "투표 제출" })).toHaveCount(
+    0,
+  );
+  await fit(host);
+  await full.locator(".slide-fit").click();
+  await host.mouse.move(0, 0);
+  await host.screenshot({ path: "test-results/presentation.png" });
+  await actOnPanel("투표 일시정지");
+  await actOnPanel("투표 재개");
+  await actOnPanel("투표 마감");
+  await expect(sidebar.locator(".results")).toBeVisible();
+  await expect(sidebar.locator(".results")).toContainText("1표");
+  await expect(sidebar.locator(".results")).not.toContainText("김타자");
+  await sidebar.getByRole("button", { name: "안건 목록 닫기" }).click();
+  await expect(
+    full.getByRole("button", { name: "안건 목록 열기", exact: true }),
+  ).toBeFocused();
+  await full.getByRole("button", { name: "전체 화면 종료" }).click();
+  await expect(full).toBeHidden();
+  await expect(host.locator("#ballot-panel .results")).toContainText("김타자");
+  await host.setViewportSize({ width: 375, height: 775 });
+  await host.evaluate(() =>
+    Object.defineProperty(document, "fullscreenEnabled", {
+      value: false,
+      configurable: true,
+    }),
+  );
+  await host.getByRole("button", { name: "전체 화면 발표" }).click();
+  await full
+    .getByRole("button", { name: "안건 목록 열기", exact: true })
+    .click();
+  await expect(sidebar).toBeVisible();
+  await fit(host);
+  await host.screenshot({ path: "test-results/presentation-mobile.png" });
+  await host.keyboard.press("Escape");
+  await expect(sidebar).toHaveCount(0);
+  await expect(full).toBeVisible();
+  await expect(
+    full.getByRole("button", { name: "안건 목록 열기" }),
+  ).toBeFocused();
+  await host.keyboard.press("Escape");
+  await expect(full).toBeHidden();
+  await host.setViewportSize({ width: 1280, height: 820 });
+  await material.locator("summary").click();
   await guest.getByText("동기화 해제").click();
   await host.getByLabel("다음 쪽").click();
   await expect(host.getByText(/2 \/ 2 쪽/)).toBeVisible();
@@ -295,10 +429,12 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   await fit(guest);
   await guest.getByRole("button", { name: "PDF 저장" }).click();
   await expect(guest.getByRole("link", { name: "기기에 저장" })).toBeVisible();
-  await host.getByRole("button", { name: "공개 범위", exact: true }).click();
+  await host
+    .getByRole("button", { name: "자료 공개 범위 수정", exact: true })
+    .click();
   const access = host.getByRole("dialog");
   await access.getByRole("combobox", { name: "PDF" }).selectOption("관리자");
-  await access.getByRole("button", { name: "공개 범위" }).click();
+  await access.getByRole("button", { name: "자료 공개 범위 수정" }).click();
   await expect(guest.getByRole("link", { name: "기기에 저장" })).toHaveCount(0);
   await expect(
     guest.getByRole("button", { name: "저장 위치 선택" }),
@@ -415,7 +551,11 @@ test("모바일 회의 안건에서 선거 후보를 정해야 시작할 수 있
   await dlg.getByLabel("안건명").fill("기록부장 선임");
   await dlg.getByLabel("투표 종류").selectOption("후보 미정");
   await dlg.getByRole("button", { name: "안건 등록", exact: true }).click();
-  const card = page.locator(".ballot").filter({ hasText: "기록부장 선임" });
+  const entry = page
+    .locator(".agenda-item")
+    .filter({ hasText: "기록부장 선임" });
+  await entry.getByRole("button", { name: /기록부장 선임/ }).click();
+  const card = entry.locator(".ballot");
   await expect(card.getByText("후보 등록", { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "투표 시작" })).toHaveCount(0);
   await card.getByText("후보 등록", { exact: true }).click();
@@ -664,12 +804,12 @@ test("총회 연습실에서 가상 출석과 모의 투표 후 초기화한다"
   };
   await act("회의 시작");
   await act("가상 회원 일괄 출석");
-  await expect(page.getByText("출석 관리 · 10명 출석")).toBeVisible();
+  await expect(page.getByText("10명 출석", { exact: true })).toBeVisible();
   await act("투표 시작");
   await expect(btn("가상 회원 투표")).toBeVisible();
   await expect(
     page
-      .getByRole("link", { name: "회의장 화면" })
+      .getByRole("link", { name: "회의장 화면 열기" })
       .evaluate((a) => (a as HTMLAnchorElement).href),
   ).resolves.toContain("?rehearsal=1#/screen/");
   await fit(page);
@@ -681,7 +821,7 @@ test("총회 연습실에서 가상 출석과 모의 투표 후 초기화한다"
   page.once("dialog", (d) => d.accept());
   await btn("투표 제출").click();
   await expect(page.getByText("10 / 10명 참여")).toBeVisible();
-  await act("마감");
+  await act("투표 마감");
   await expect(page.getByText(/가결/).first()).toBeVisible();
   await act("회의 종료");
   await page.setViewportSize({ width: 390, height: 844 });

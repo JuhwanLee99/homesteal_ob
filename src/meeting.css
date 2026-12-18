@@ -1,0 +1,573 @@
+/* Meeting controls and materials */
+.room-heading,
+.meeting-entry,
+.document-card,
+.meeting-fold,
+.agenda-item {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  min-width: 0;
+}
+.room-heading,
+.meeting-entry,
+.document-card {
+  padding: clamp(16px, 2vw, 26px);
+}
+.room-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+}
+.room-overview {
+  flex: 1 1 380px;
+  min-width: 0;
+}
+.room-overview h1 {
+  margin: 8px 0 10px;
+  line-height: 1.28;
+  text-wrap: balance;
+}
+.room-overview .actions,
+.meeting-meta {
+  color: #695960;
+  font-size: 0.92rem;
+  font-weight: 550;
+}
+.meeting-meta,
+.meeting-meta span,
+.meeting-live,
+.agenda h2,
+.drawer-top h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.meeting-live {
+  background: #e0f3e9;
+  color: #11573b;
+}
+.meeting-meta {
+  gap: 6px 18px;
+  flex-wrap: wrap;
+}
+.meeting-meta svg,
+.meeting-entry svg,
+.meeting-fold summary svg {
+  color: var(--wine);
+  flex-shrink: 0;
+}
+.room-buttons {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.room-buttons > button:first-child {
+  color: white;
+  background: var(--wine);
+}
+.room-heading:has(.meeting-live) .room-buttons > button:first-child {
+  background: white;
+  color: var(--wine);
+}
+.meeting-entry .actions {
+  color: var(--wine);
+  font-weight: 700;
+}
+.meeting-entry:hover {
+  border-color: #c2919c;
+}
+.practice-actions {
+  background: #f7eadd;
+  border-radius: 14px;
+  padding: 14px 20px;
+  gap: 14px;
+}
+.meeting-folds {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+.meeting-folds:empty {
+  display: none;
+}
+.meeting-fold {
+  flex: 1 1 230px;
+  border-radius: 12px;
+  padding: 0 16px;
+}
+.meeting-fold[open] {
+  flex-basis: 100%;
+  padding-bottom: 16px;
+}
+.meeting-fold summary {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.meeting-fold summary::-webkit-details-marker {
+  display: none;
+}
+.meeting-fold summary b,
+.agenda h2 span,
+.drawer-top h2 span {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--wine);
+}
+.meeting-fold summary::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  border: solid var(--wine);
+  border-width: 0 2px 2px 0;
+  flex-shrink: 0;
+  margin: -4px 3px 0 auto;
+}
+.meeting-fold[open] summary::after {
+  transform: rotate(225deg);
+  margin-top: 5px;
+}
+.meeting-fold[open] summary {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 10px;
+}
+.meeting-fold .row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.meeting-fold .row:last-child {
+  border-bottom: 0;
+}
+.jump-vote {
+  min-height: 54px;
+  color: var(--wine);
+  background: #f5e5e4;
+  font-weight: 700;
+}
+.jump-vote:hover {
+  color: white;
+}
+.document-heading {
+  flex: 1 1 140px;
+}
+.document-heading h2 {
+  font-size: 1.18rem;
+  margin-top: 3px;
+}
+.slide-preview {
+  background: #211e22;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.slide-preview canvas {
+  max-height: 62vh;
+  object-fit: contain;
+}
+.slide-pager,
+.jump-page {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.slide-pager button,
+.slide-tools button,
+.drawer-top button {
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+.jump-page {
+  position: relative;
+  color: var(--wine);
+  min-height: 44px;
+  justify-content: center;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  padding: 0 4px;
+}
+.jump-page:focus-within {
+  outline: 3px solid #ce681a;
+  border-radius: 6px;
+}
+.jump-page select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  height: 100%;
+  width: 100%;
+}
+.scope-warning,
+.drawer-note {
+  padding: 10px 14px;
+  background: #fff2d6;
+  color: #653926;
+  font-size: 0.92rem;
+  border-radius: 9px;
+}
+.room .actions > .link,
+.file-list .link,
+.practice-actions .link,
+.agenda .link {
+  min-height: 44px;
+}
+.agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+#ballot-panel {
+  scroll-margin-top: 18px;
+  min-width: 0;
+}
+.agenda-head {
+  gap: 8px;
+}
+.agenda-head h2 span,
+.drawer-top h2 span {
+  border-radius: 20px;
+  padding: 2px 9px;
+  background: #f2e4e4;
+}
+.agenda-item {
+  border-radius: 13px;
+  overflow-wrap: anywhere;
+}
+.agenda-item.expanded {
+  border-color: #d4b4b7;
+}
+.agenda-toggle {
+  width: 100%;
+  justify-content: flex-start;
+  background: white;
+  color: var(--ink);
+  text-align: left;
+  font-size: 1rem;
+  line-height: 1.5;
+  padding: 14px;
+  min-height: 62px;
+  border-radius: inherit;
+  font-weight: 720;
+  gap: 10px;
+}
+.agenda-toggle:hover,
+.agenda-toggle[aria-expanded="true"] {
+  background: #fff7ee;
+  color: var(--wine);
+}
+.agenda-toggle[aria-expanded="true"] {
+  border-radius: 12px 12px 0 0;
+}
+.agenda-toggle svg {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--wine);
+}
+.agenda-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.agenda-state {
+  border-radius: 6px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  padding: 4px 8px;
+  font-weight: 700;
+  background: #edecea;
+  color: #53494d;
+}
+.agenda-state[data-status="진행"] {
+  color: #fff;
+  background: var(--wine);
+}
+.agenda-state[data-status="정지"],
+.agenda-state[data-status="준비"] {
+  background: #faedcc;
+  color: #725005;
+}
+.agenda .ballot {
+  padding: 16px;
+  border-radius: 0 0 12px 12px;
+  gap: 12px;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.agenda .ballot p {
+  color: #62565b;
+}
+.agenda .ballot .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.agenda .ballot .actions button {
+  font-size: 0.92rem;
+  min-height: 44px;
+}
+.agenda .ballot .choice {
+  min-height: 48px;
+}
+.agenda .ballot .results {
+  overflow-wrap: anywhere;
+}
+.agenda .ballot .results span {
+  flex: 1;
+  min-width: 0;
+}
+.agenda .agenda-options {
+  padding: 10px;
+  background: #f8f6f1;
+  border-radius: 8px;
+}
+@media (min-width: 1051px) {
+  .room-doc {
+    position: sticky;
+    top: 16px;
+  }
+  .room-doc:has(details[open]) {
+    position: static;
+  }
+}
+@media (max-width: 780px) {
+  .practice-actions,
+  .room-heading {
+    padding: 16px;
+  }
+  .room-buttons,
+  .practice-actions > .actions {
+    width: 100%;
+  }
+  .room-buttons > * {
+    flex: 1 1 auto;
+    padding-inline: 10px;
+  }
+  .meeting-folds > * {
+    flex: 1 1 100%;
+  }
+  .meeting-folds:has(.jump-vote) .jump-vote {
+    min-height: 46px;
+  }
+  .slide-actions {
+    justify-content: center;
+  }
+  .slide-actions > button {
+    width: 100%;
+  }
+  .document-card .between button,
+  .agenda .actions button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 780px) {
+  .room:not(:has(.slide-preview)):has(.agenda-state[data-status="진행"])
+    #ballot-panel {
+    grid-row: 1;
+  }
+}
+/* Presentation dialog stays usable when native fullscreen is unavailable. */
+dialog.slide-dialog {
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  background: #161518;
+}
+.slide-dialog::backdrop {
+  background: #161518;
+  backdrop-filter: none;
+}
+.slide-surface {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  background: #161518;
+  color: var(--ink);
+}
+.slide-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.slide-fit {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.slide-fit canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  max-height: none;
+  background: #161518;
+}
+.slide-fit p[role="alert"] {
+  color: white;
+}
+.slide-bar {
+  flex: none;
+  background: #222024;
+  border-top: 1px solid #3b363b;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  color: #fff;
+  gap: 14px;
+  padding: 10px max(env(safe-area-inset-right), 18px)
+    max(10px, env(safe-area-inset-bottom)) max(env(safe-area-inset-left), 18px);
+}
+.slide-bar button {
+  background: #38343a;
+  color: white;
+  border: 1px solid #554f56;
+}
+.slide-bar button:hover {
+  background: #524751;
+}
+.slide-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.slide-name b {
+  color: #ffd77e;
+  font-size: 0.86rem;
+}
+.slide-name span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slide-bar .jump-page {
+  color: #fff;
+  min-width: 94px;
+}
+.slide-tools {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.slide-tools .slide-votes {
+  width: auto;
+  padding: 0 14px;
+  background: #ffeed3;
+  color: #56172b;
+  border-color: transparent;
+}
+.slide-tools .slide-votes:hover,
+.slide-tools .slide-votes[aria-expanded="true"] {
+  background: #ffda8c;
+}
+.slide-votes b {
+  background: #671c32;
+  color: #fff;
+  border-radius: 16px;
+  font-size: 0.82rem;
+  padding: 2px 8px;
+}
+.agenda-drawer {
+  flex: none;
+  background: #f8f6f1;
+  width: clamp(368px, 31vw, 465px);
+  display: flex;
+  flex-direction: column;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.drawer-top {
+  padding: 12px 18px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.drawer-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 16px;
+  scroll-padding-top: 12px;
+}
+.drawer-note {
+  margin-bottom: 12px;
+}
+@media (max-width: 1150px) {
+  .slide-bar {
+    grid-template-columns: 1fr auto;
+  }
+  .slide-name {
+    display: none;
+  }
+  .slide-bar .slide-pager {
+    justify-self: start;
+  }
+}
+@media (max-width: 860px) {
+  .agenda-drawer {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: min(100%, 410px);
+    box-shadow: -15px 0 40px #0004;
+  }
+  .slide-surface:has(.agenda-drawer) .slide-main {
+    visibility: hidden;
+  }
+  .slide-surface:has(.agenda-drawer) .agenda-drawer {
+    width: 100%;
+  }
+  .drawer-body {
+    padding: 12px;
+  }
+  .slide-bar {
+    padding-inline: max(8px, env(safe-area-inset-left))
+      max(8px, env(safe-area-inset-right));
+    gap: 8px;
+  }
+  .slide-tools,
+  .slide-pager {
+    gap: 6px;
+  }
+  .slide-tools .slide-votes {
+    padding: 0 9px;
+    gap: 5px;
+  }
+}
+@media (max-width: 470px) {
+  .slide-bar .jump-page {
+    min-width: 68px;
+    font-size: 0.87rem;
+    padding: 0;
+  }
+  .slide-bar .jump-page svg,
+  .slide-votes svg {
+    display: none;
+  }
+  .slide-tools .slide-votes {
+    font-size: 0.85rem;
+    padding-inline: 6px;
+  }
+  .slide-tools .slide-votes b {
+    font-size: 0.74rem;
+    padding: 2px 5px;
+  }
+}
+@media (max-width: 355px) {
+  .slide-tools .slide-votes b {
+    display: none;
+  }
+}

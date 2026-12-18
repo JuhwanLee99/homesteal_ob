@@ -40,6 +40,7 @@ import type { Input } from "../functions/src/model";
 import "@fontsource-variable/noto-sans-kr";
 import "@fontsource/oswald/latin-700.css";
 import "./style.css";
+import "./meeting.css";
 const nav = [
   ["home", "홈", HomeIcon],
   ["notice", "공지사항", Megaphone],
@@ -287,23 +288,15 @@ function Layout() {
             </p>
           )
         )}
-        {!rehearsal && live && (
-          <a
-            role="status"
-            className="alert"
-            onClick={(e) => {
-              if (page === "meet" && route[1] === live.meeting) {
-                e.preventDefault();
-                document.getElementById("ballot-panel")?.scrollIntoView();
-              }
-            }}
-            href={"#/meet/" + live.meeting}
-          >
-            <Radio size={16} />
-            <span>표결 중 · {live.title}</span>
-            <ChevronRight size={17} />
-          </a>
-        )}
+        {!rehearsal &&
+          live &&
+          !(page === "meet" && route[1] === live.meeting) && (
+            <a role="status" className="alert" href={"#/meet/" + live.meeting}>
+              <Radio size={16} />
+              <span>표결 중 · {live.title}</span>
+              <ChevronRight size={17} />
+            </a>
+          )}
         <div className="stack" key={page}>
           {content}
         </div>

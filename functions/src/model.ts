@@ -244,9 +244,20 @@ export function assess(b: Ballot) {
 export function allowedMail(c: Club, j: Mail) {
   const m = c.members.find((x) => x.id === j.uid);
   if (!m || m.withdrawalAt) return false;
+  const latest = c.rules.at(-1);
+  if (
+    latest &&
+    !latest.draft &&
+    !m.consents.some((x) => x.version === latest.id)
+  )
+    return false;
   if (j.kind === "공지")
     return c.articles.some(
-      (a) => a.id === j.target && a.important && (m.full || a.all),
+      (a) =>
+        a.id === j.target &&
+        a.kind === "공지" &&
+        a.important &&
+        (m.full || a.all),
     );
   if (j.kind === "회의 시작")
     return c.meetings.some(

@@ -46,7 +46,9 @@ npm run dev:demo
 - **테스트용 함수**는 `functions/.env.<프로젝트 ID>.local`에서 `CLUB_PREVIEW_ADMIN_HASH`, `CLUB_PREVIEW_END`, `CLUB_PREVIEW_ORIGIN`, `CLUB_PREVIEW_BUCKET`만 읽어 준비합니다. 관리자 식별값은 인증된 Google 이메일을 소문자로 바꿔 계산한 SHA-256이고 종료 시각은 시간대가 있는 ISO 형식입니다. 허용할 테스트 채널의 HTTPS 출처를 끝 슬래시 없이 지정합니다. 테스트 파일은 매번 Google 인증과 파일별 권한을 확인하는 함수로 전달합니다. 이 값들은 공개 저장소에 넣지 않습니다. 함수 빌드 후 `node scripts/preview-functions.mjs <프로젝트 ID>`로 별도 폴더를 구성합니다. Hosting 미리보기 만료와 함수 종료 시각은 별도입니다.
 - **처음 가입**할 때 회칙이 비어 있으면 지정한 최고관리자만 가입할 수 있습니다. 운영에서는 **회칙 → 회칙 등록 → 제정 전 회칙안**으로 실제 가입에 사용할 회칙안을 등록합니다. 검증용 회칙과 모의 자료는 운영으로 복사하지 않습니다.
 - **운영용 함수**에서는 `functions/.env.<프로젝트 ID>`에 확인된 Google 사용자 UID, Firebase 기본 버킷 이름과 운영 출처를 설정합니다. 운영 환경 변수 파일과 배포 패키지에서 미리보기 설정을 제외합니다. `portal`은 운영 회원과 회의 정보를 처리합니다. `clubFiles`는 Google 인증, 출처와 파일별 권한을 검사하고 비공개 버킷과 파일을 주고받습니다. 파일 저장 창에 표시되는 링크는 브라우저에서만 잠시 유효합니다.
-- **메일**은 기본값 `CLUB_MAIL_ENABLED=false`에서 대기열을 생성하지 않습니다. 메일을 사용하려면 발송 승인을 받고 발신 주소 `CLUB_FROM`, 기준 주소 `CLUB_BASE_URL`, Secret Manager의 `RESEND_API_KEY`를 준비합니다. 함수를 배포할 때도 발송 설정을 반영하고 제한된 수신자에게 먼저 검증합니다.
+- **메일**은 기본값 `CLUB_MAIL_ENABLED=false`에서 대기열을 생성하지 않습니다. Gmail API를 켜고 전용 발신 계정에서 Google 계정 식별과 `gmail.send` 권한만 오프라인으로 승인합니다. 발신 주소를 확인한 후 Secret Manager의 `CLUB_GMAIL`에 `email`, `clientId`, `clientSecret`, `refreshToken`을 JSON으로 저장합니다. 비밀값은 파일과 명령행 인수에 넣지 않습니다.
+- 발신 주소 `CLUB_FROM`과 HTTPS 출처 `CLUB_BASE_URL`을 확인하고 `CLUB_MAIL_ENABLED=true`로 `sendClubMail`만 먼저 배포합니다. 운영자 동의 후 서버에서만 `outbox`에 임의 ID로 `probe`가 ‘공지’ 또는 ‘일반 투표’이고 `time`이 현재 밀리초, `status`가 ‘대기’인 문서를 생성해 수신을 시험합니다. 10분 내에 지정된 최고운영자 한 명에게만 목록 링크를 보냅니다. 회원용 데이터는 만들지 않습니다.
+- 수신 확인 후 `portal`에 발송 설정을 적용합니다. 운영 메일은 상세 링크를 사용합니다. 대기열에서 ‘발송’은 Gmail의 접수를 뜻합니다. ‘설정 확인’은 계정·권한을, ‘확인 필요’나 장시간 ‘발송 중’은 보낸편지함을 먼저 대조합니다. 중복 방지를 위해 응답이 끊기면 자동으로 재전송하지 않습니다. 발송을 중단하려면 `portal`의 발송을 끄고 필요시 전용 계정의 앱 연결을 해제합니다.
 - **운영 배포** 전에는 프로젝트 ID, UID 일치, 버킷 소유 프로젝트와 리전, Hosting 사이트를 대조합니다. 직접 접근을 막는 Firestore와 Storage 규칙을 먼저 적용하고 운영 함수만 지정해 배포합니다. 비로그인 요청 거부를 확인한 뒤 `npm run build`의 `dist`를 운영 Hosting에 올립니다. 함수와 규칙의 복구는 웹 버전 되돌리기와 별개입니다.
 
 ## 실제 총회 전 점검

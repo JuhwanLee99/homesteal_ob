@@ -2,6 +2,7 @@ import { initializeApp, deleteApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import assert from "node:assert/strict";
 import { commit, readClub } from "../lib/store.js";
+import { deliver } from "../lib/delivery.js";
 if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || ""))
   throw Error("Requires local emulator");
 const app = initializeApp({ projectId: "demo-homesteal-ob" });
@@ -93,6 +94,53 @@ try {
   assert.equal((await commit(db, a, checkRead)).meetings[0].attended, true);
   assert.equal((await readClub(db)).meetings.length, 0);
   assert.equal((await readClub(db)).mail.length, 0);
+  const origin = "https://club.example.test";
+  const outbox = db.collection("outbox");
+  const messages = [];
+  const processJob = (
+    doc,
+    connect = async () => async (mail) => {
+      messages.push(mail);
+      return 200;
+    },
+  ) => deliver(db, doc, origin, a.uid, connect);
+  await run("article", {
+    kind: "공지",
+    title: "공지",
+    body: "알림",
+    important: true,
+  });
+  const job = (await readClub(db)).mail.at(-1);
+  const event = outbox.doc(job.id);
+  await Promise.all([processJob(event), processJob(event), processJob(event)]);
+  assert.equal(messages.length, 1);
+  assert.equal(messages[0].to, a.email);
+  assert.equal((await event.get()).get("status"), "발송");
+  await run("newVote", {
+    kind: "일반 안건",
+    title: "종료",
+    electorate: "정회원",
+    reveal: "마감 후",
+  });
+  const poll = (await readClub(db)).mail.at(-1);
+  await run("close", { id: poll.target });
+  await processJob(outbox.doc(poll.id));
+  assert.equal(messages.length, 1);
+  assert.equal((await outbox.doc(poll.id).get()).get("status"), "제외");
+  const probe = outbox.doc();
+  await probe.create({ probe: "일반 투표", time: Date.now(), status: "대기" });
+  await processJob(probe, async () => async () => {
+    throw Error("timeout");
+  });
+  await processJob(probe);
+  assert.equal((await probe.get()).get("status"), "확인 필요");
+  assert.equal(messages.length, 1);
+  await Promise.all([
+    event.delete(),
+    outbox.doc(poll.id).delete(),
+    probe.delete(),
+  ]);
+  console.log("OK: mail claim, eligibility recheck and ambiguous response");
   const endpoint =
     "http://" +
     process.env.FIRESTORE_EMULATOR_HOST +

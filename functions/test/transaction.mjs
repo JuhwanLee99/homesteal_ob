@@ -129,9 +129,18 @@ try {
   assert.equal((await outbox.doc(poll.id).get()).get("status"), "제외");
   const probe = outbox.doc();
   await probe.create({ probe: "일반 투표", time: Date.now(), status: "대기" });
-  await processJob(probe, async () => async () => {
-    throw Error("timeout");
-  });
+  await processJob(probe);
+  assert.equal((await probe.get()).get("status"), "대기");
+  await deliver(
+    db,
+    probe,
+    origin,
+    a.uid,
+    async () => async () => {
+      throw Error("timeout");
+    },
+    "일반 투표",
+  );
   await processJob(probe);
   assert.equal((await probe.get()).get("status"), "확인 필요");
   assert.equal(messages.length, 1);

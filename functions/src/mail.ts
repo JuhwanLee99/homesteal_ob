@@ -1,7 +1,7 @@
 import { getFirestore } from "firebase-admin/firestore";
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { defineSecret } from "firebase-functions/params";
-import { deliver, gmailSend, gmailToken } from "./delivery.js";
+import { acceptsMail, deliver, gmailSend, gmailToken } from "./delivery.js";
 const secret = defineSecret("CLUB_GMAIL");
 
 export const sendClubMail = onDocumentCreated(
@@ -11,10 +11,19 @@ export const sendClubMail = onDocumentCreated(
     maxInstances: 2,
     concurrency: 4,
     secrets: [secret],
-    retry: true,
+    retry: false,
   },
   async (e) => {
-    if (!e.data || process.env.CLUB_MAIL_ENABLED !== "true") return;
+    if (!e.data) return;
+    const probe = e.data.get("probe");
+    if (
+      !acceptsMail(
+        process.env.CLUB_MAIL_ENABLED === "true",
+        process.env.CLUB_MAIL_PROBE_ONLY === "true",
+        probe,
+      )
+    )
+      return;
     const from = process.env.CLUB_FROM || "";
     await deliver(
       getFirestore(),
@@ -25,6 +34,7 @@ export const sendClubMail = onDocumentCreated(
         const token = await gmailToken(secret.value(), from);
         return (mail, id) => gmailSend(from, token, mail, id);
       },
+      probe,
     );
   },
 );

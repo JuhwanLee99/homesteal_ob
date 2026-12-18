@@ -1,11 +1,27 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { compose, gmailSend, gmailToken } from "../functions/src/delivery";
+import {
+  acceptsMail,
+  compose,
+  gmailSend,
+  gmailToken,
+} from "../functions/src/delivery";
 import { actor, fixture } from "../scripts/fixture";
 import { apply } from "../functions/src/club";
 
 const base = "https://club.example.test";
 const admin = actor("captain");
+test("수신 시험과 회원 발송은 동시에 허용되지 않는다", () => {
+  for (const enabled of [true, false]) {
+    assert(!acceptsMail(enabled, true, undefined));
+    assert(!acceptsMail(enabled, true, "회의 시작"));
+    assert(acceptsMail(enabled, true, "일반 투표"));
+    assert(acceptsMail(enabled, true, "공지"));
+    assert(!acceptsMail(enabled, false, "공지"));
+  }
+  assert(acceptsMail(true, false, undefined));
+  assert(!acceptsMail(false, false, undefined));
+});
 test("중요 공지와 일반 투표는 대상자 한 명에게만 해당 상세 링크를 보낸다", () => {
   const c = fixture(),
     now = Date.now();

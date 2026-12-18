@@ -47,6 +47,7 @@ export const handler = (preview: boolean) =>
         ensure(p && typeof p.action === "string", "잘못된 요청입니다.");
         const mailEnabled =
           !preview &&
+          process.env.CLUB_MAIL_PROBE_ONLY !== "true" &&
           process.env.CLUB_MAIL_ENABLED === "true" &&
           !!process.env.CLUB_FROM &&
           !!process.env.CLUB_BASE_URL;

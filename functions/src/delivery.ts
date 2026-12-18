@@ -16,6 +16,15 @@ const routes = {
 const sendScope = "https://www.googleapis.com/auth/gmail.send";
 const address = /^[^\s<>@,;:"]+@[^\s<>@,;:"]+\.[^\s<>@,;:"]+$/;
 export type Envelope = { to: string; subject: string; text: string };
+export function acceptsMail(
+  enabled: boolean,
+  probeOnly: boolean,
+  probe: unknown,
+) {
+  return probeOnly
+    ? probe === "공지" || probe === "일반 투표"
+    : enabled && probe === undefined;
+}
 export function compose(
   club: Club,
   id: string,
@@ -176,6 +185,7 @@ export async function deliver(
   origin: string,
   admin: string,
   connect: () => Promise<(mail: Envelope, id: string) => Promise<number>>,
+  expectedProbe?: unknown,
 ) {
   if ((await ref.get()).get("status") !== "대기") return;
   let send;
@@ -197,6 +207,7 @@ export async function deliver(
     if (row.get("status") !== "대기") return null;
     const c = await readClub(db, tx);
     const probe = row.get("probe");
+    if (probe !== expectedProbe) return null;
     const mail = compose(
       c,
       ref.id,

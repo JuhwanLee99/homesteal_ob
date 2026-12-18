@@ -525,6 +525,29 @@ function RoomPage({ g, screen }: { g: Room; screen: boolean }) {
         </div>
       )}
       {host && g.open && <Attendance g={g} />}
+      {!screen && (g.details || (host && !g.finished)) && (
+        <details className="card" open={!g.open && !!g.details}>
+          <summary>회의 내용과 안건 안내</summary>
+          {g.details && <p className="whitespace-pre-wrap">{g.details}</p>}
+          {host && !g.finished && (
+            <Action
+              small
+              label="회의 내용 수정"
+              command={{ action: "meetingDetails", id: g.id }}
+            >
+              <label>
+                회의 내용과 안건 안내
+                <textarea
+                  name="details"
+                  rows={12}
+                  maxLength={8000}
+                  defaultValue={g.details}
+                />
+              </label>
+            </Action>
+          )}
+        </details>
+      )}
       <div className="room" id="room">
         <div>
           <Presentation g={g} screen={screen} />
@@ -594,6 +617,10 @@ export function Meetings({ screen = false }: { screen?: boolean }) {
               />
             </label>
             <Check name="foundersOnly" label="창립총회 · 창립 회원만 표결" />
+            <label>
+              회의 내용과 안건 안내 (선택)
+              <textarea name="details" rows={6} maxLength={8000} />
+            </label>
             <Check name="all" label="준회원도 회의 열람 가능" />
           </Action>
         )}

@@ -399,3 +399,26 @@ test("최고운영자와 위임 관리자의 등급은 구분하고 권한 회�
   await host.close();
   await member.close();
 });
+test("모바일 회의 안건에서 선거 후보를 정해야 시작할 수 있다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enter(page, "captain");
+  await page.getByText("회의 입장").click();
+  await page.getByRole("button", { name: "안건 등록", exact: true }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("안건명").fill("기록부장 선임");
+  await dlg.getByLabel("투표 종류").selectOption("후보 미정");
+  await dlg.getByRole("button", { name: "안건 등록", exact: true }).click();
+  const card = page.locator(".ballot").filter({ hasText: "기록부장 선임" });
+  await expect(card.getByText("후보 등록", { exact: true })).toBeVisible();
+  await expect(card.getByRole("button", { name: "투표 시작" })).toHaveCount(0);
+  await card.getByText("후보 등록", { exact: true }).click();
+  await dlg.getByLabel(/동의한 후보/).fill("김타자");
+  await dlg.getByRole("button", { name: "후보 등록", exact: true }).click();
+  await expect(
+    card.getByText("단독 후보 · 김타자", { exact: true }),
+  ).toBeVisible();
+  await expect(card.getByRole("button", { name: "투표 시작" })).toBeVisible();
+  await fit(page);
+});

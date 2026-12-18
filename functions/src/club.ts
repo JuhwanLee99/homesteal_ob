@@ -249,6 +249,7 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     c.meetings.unshift({
       id,
       title: event.title,
+      details: str(p.details ?? "", 8000, true),
       date: event.date,
       place: event.place,
       event: event.id,
@@ -277,6 +278,7 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
       "material",
       "present",
       "sharing",
+      "meetingDetails",
     ].includes(action)
   ) {
     const g = find(c.meetings, p.id);
@@ -292,6 +294,11 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
       ensure(mgr);
       if (action === "attend" || action === "removeAttendance")
         ensure(p.qr === undefined && !!p.member);
+    }
+    if (action === "meetingDetails") {
+      g.details = str(p.details ?? "", 8000, true);
+      audit(g.id);
+      return;
     }
     if (action === "sharing") {
       const f = find(g.files, p.file);

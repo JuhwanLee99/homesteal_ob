@@ -24,6 +24,7 @@ export type Asset = { id: string; name: string; scope: Scope };
 export type Meeting = {
   id: string;
   event: string;
+  details?: string;
   title: string;
   date: string;
   place: string;
@@ -68,6 +69,8 @@ export type Rule = {
 export type Ballot = {
   id: string;
   title: string;
+  singleCandidate?: string;
+  nomination?: boolean;
   author: string;
   meeting: string;
   kind: string;

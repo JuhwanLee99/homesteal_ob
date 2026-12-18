@@ -412,3 +412,50 @@ test("회의·회계 권한이 있는 회원만 허용된 형식과 용량으로
   apply(c, admin, { action: "roles", id: player.uid, roles: [] });
   assert.throws(() => check(player));
 });
+test("정회원 회의 내용과 후보 미정 선거를 분리하고 후보 확정 전 개시를 차단한다", () => {
+  const c = fixture(),
+    g = c.meetings[0];
+  g.all = false;
+  const details = { action: "meetingDetails", id: g.id, details: "현장 설명" };
+  assert.throws(() => apply(c, player, details));
+  apply(c, admin, details);
+  assert.equal(view(c, player).meetings[0].details, "현장 설명");
+  assert.equal(view(c, rookie).meetings.length, 0);
+  apply(c, admin, { action: "close", id: c.ballots[0].id });
+  const create = {
+    action: "newVote",
+    meeting: g.id,
+    title: "회장 선임",
+    kind: "후보 미정",
+    quorum: 6,
+    electorate: "현장",
+  };
+  assert.throws(() => apply(c, admin, { ...create, meeting: "" }));
+  apply(c, admin, create);
+  const v = c.ballots.at(-1)!;
+  const nominate = {
+    action: "setCandidates",
+    id: v.id,
+    candidates: ["김후보"],
+  };
+  const open = { action: "openVote", id: v.id };
+  assert.throws(() => apply(c, admin, open), /후보/);
+  assert.throws(() => apply(c, player, nominate));
+  assert.throws(() =>
+    apply(c, admin, { ...nominate, candidates: ["김후보", "김후보"] }),
+  );
+  apply(c, admin, nominate);
+  assert.equal(v.singleCandidate, "김후보");
+  assert.deepEqual(v.options, ["찬성", "반대", "기권"]);
+  apply(c, admin, { ...nominate, candidates: ["김후보", "이후보"] });
+  assert.deepEqual(v.options, ["김후보", "이후보", "기권"]);
+  assert(!v.singleCandidate && !v.named);
+  apply(c, admin, open);
+  assert.throws(() => apply(c, admin, nominate));
+  assert.throws(() =>
+    apply(c, actor("c9"), { action: "cast", id: v.id, index: 0 }),
+  );
+  c.members.find((m) => m.id === player.uid)!.founder = false;
+  assert.throws(() => apply(c, player, { action: "cast", id: v.id, index: 0 }));
+  assert.equal(c.mail.length, 0);
+});

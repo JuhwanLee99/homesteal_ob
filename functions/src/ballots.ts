@@ -45,8 +45,10 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
       "회칙 제정",
       "단독 후보",
       "복수 후보",
+      "후보 미정",
       "설문",
     ]);
+    if (kind === "후보 미정") ensure(g);
     const options =
       kind === "복수 후보" || kind === "설문"
         ? votingOptions(p.options)
@@ -57,6 +59,7 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
       id: uid(),
       meeting: g?.id || "",
       kind,
+      ...(kind === "후보 미정" ? { nomination: true } : {}),
       title: str(p.title),
       options,
       author: m.id,
@@ -90,6 +93,35 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
   const v = find(c.ballots, p.id),
     g = v.meeting ? find(c.meetings, v.meeting) : undefined;
   const count = () => electorateSize(c, v, g);
+  if (action === "setCandidates") {
+    ensure(
+      manage &&
+        g &&
+        !g.finished &&
+        v.nomination &&
+        v.status === "준비" &&
+        !v.parent,
+      "첫 투표 시작 전에만 후보를 등록할 수 있습니다.",
+    );
+    ensure(
+      Array.isArray(p.candidates) && p.candidates.length > 0,
+      "후보를 입력해 주세요.",
+    );
+    const candidates = p.candidates.map((name) => str(name, 60));
+    ensure(
+      candidates.every((name) => !["찬성", "반대", "기권"].includes(name)),
+      "후보 이름을 확인해 주세요.",
+    );
+    const abstain = v.options.includes("기권");
+    const options =
+      candidates.length === 1 ? ["찬성", "반대"] : votingOptions(candidates);
+    v.kind = candidates.length === 1 ? "단독 후보" : "복수 후보";
+    v.singleCandidate = candidates.length === 1 ? candidates[0] : "";
+    v.options = options;
+    if (abstain) v.options.push("기권");
+    v.counts = v.options.map(() => 0);
+    return v.id;
+  }
   if (action === "configureVote") {
     ensure(
       manage && g && !g.finished && v.status === "준비",
@@ -167,6 +199,7 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
     c.ballots.push(next);
     return next.id;
   } else if (action === "openVote") {
+    ensure(v.kind !== "후보 미정", "먼저 후보를 확정해 주세요.");
     ensure(
       v.status === "준비" && (!g || g.open),
       "회의와 투표 상태를 확인해 주세요.",

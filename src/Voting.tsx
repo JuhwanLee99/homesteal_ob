@@ -37,7 +37,14 @@ export function NewVote({ room }: { room?: Room }) {
         name="kind"
         options={
           room
-            ? ["일반 안건", "회칙 제정", "단독 후보", "복수 후보", "설문"]
+            ? [
+                "일반 안건",
+                "회칙 제정",
+                "후보 미정",
+                "단독 후보",
+                "복수 후보",
+                "설문",
+              ]
             : ["설문", "일반 안건", "단독 후보", "복수 후보"]
         }
         value={kind}
@@ -124,11 +131,12 @@ export function NewVote({ room }: { room?: Room }) {
   );
 }
 export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
-  const { can, busy, run } = useApp(),
+  const { can, busy, run, data } = useApp(),
     [choice, pick] = useState(-1);
   const ratio = v.possible ? Math.round((100 * v.total) / v.possible) : 0;
   const cmd = (action: string) => ({ action, id: v.id });
   const result = v.result;
+  const founders = data.meetings.find((g) => g.id === v.meeting)?.foundersOnly;
   return (
     <section className="card stack ballot">
       <div className="between">
@@ -138,9 +146,19 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
         <em>{v.status}</em>
       </div>
       <h2>{v.title}</h2>
+      {v.singleCandidate && <strong>단독 후보 · {v.singleCandidate}</strong>}
+      {v.kind === "후보 미정" && (
+        <p>추천과 본인 동의를 마친 뒤 후보를 등록해 주세요.</p>
+      )}
       <p>
-        {v.electorate === "현장" ? "현장 정회원" : v.electorate} ·{" "}
-        {v.named ? "기명" : "무기명"} · {v.reveal} 공개
+        {founders
+          ? v.electorate === "현장"
+            ? "현장 출석 창립회원"
+            : "창립회원"
+          : v.electorate === "현장"
+            ? "현장 정회원"
+            : v.electorate}{" "}
+        · {v.named ? "기명" : "무기명"} · {v.reveal} 공개
       </p>
       {v.named && !screen && (
         <p>
@@ -273,9 +291,41 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
               </label>
             </Action>
           )}
-          {v.status === "준비" && (
+          {can("투표") && v.nomination && v.status === "준비" && !v.parent && (
+            <Action
+              label={v.kind === "후보 미정" ? "후보 등록" : "후보 수정"}
+              command={cmd("setCandidates")}
+              transform={(p) => ({
+                ...p,
+                candidates: String(p.candidates || "")
+                  .split("\n")
+                  .map((n) => n.trim())
+                  .filter(Boolean),
+              })}
+            >
+              <label>
+                동의한 후보 이름 (한 줄에 한 명)
+                <textarea
+                  name="candidates"
+                  required
+                  rows={4}
+                  defaultValue={
+                    v.singleCandidate ||
+                    (v.kind === "복수 후보"
+                      ? v.options.filter((x) => x !== "기권").join("\n")
+                      : "")
+                  }
+                />
+              </label>
+              <p>
+                한 명이면 찬반 투표, 두 명 이상이면 후보 선택 투표로 진행합니다.
+              </p>
+            </Action>
+          )}
+          {v.status === "준비" && v.kind !== "후보 미정" && (
             <Action label="투표 시작" command={cmd("openVote")}>
               <p>투표 대상과 판정 기준을 확인했나요?</p>
+              {v.singleCandidate && <p>단독 후보 · {v.singleCandidate}</p>}
               <p>{v.options.join(" / ")}</p>
               {!v.meeting && <MailFields />}
             </Action>

@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Plus, ShieldCheck, X } from "lucide-react";
+import { Plus, ShieldCheck, Star, X } from "lucide-react";
 import type { View } from "../functions/src/club";
 import type { Input, Role } from "../functions/src/model";
 export type { View };
@@ -39,12 +39,21 @@ export function OperatorBadge({
     </span>
   );
 }
+export function FounderBadge() {
+  return (
+    <span className="founder-badge">
+      <Star size={13} fill="currentColor" aria-hidden="true" />
+      창립회원
+    </span>
+  );
+}
 export function MemberBadges() {
   const { data } = useApp();
   const m = data.me!;
   return (
     <span className="member-badges">
       <em>{m.full ? "정회원" : "준회원"}</em>
+      {m.full && m.founder && <FounderBadge />}
       <OperatorBadge member={m} />
     </span>
   );

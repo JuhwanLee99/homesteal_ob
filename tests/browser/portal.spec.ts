@@ -290,10 +290,11 @@ test("최고운영자와 위임 관리자의 등급은 구분하고 권한 회�
   const member = await browser.newPage();
   await enter(host, "captain");
   await expect(host.locator("main .member-badges")).toHaveText(
-    "정회원최고운영자",
+    "정회원창립회원최고운영자",
   );
   await host.getByRole("button", { name: "메뉴", exact: true }).click();
   await expect(host.locator("aside .operator-badge")).toHaveText("최고운영자");
+  await expect(host.locator("aside .founder-badge")).toHaveText("창립회원");
   await fit(host);
   await host.getByRole("link", { name: "내 정보", exact: true }).click();
   await expect(host.locator("main .operator-badge")).toHaveText("최고운영자");
@@ -302,7 +303,9 @@ test("최고운영자와 위임 관리자의 등급은 구분하고 권한 회�
   await host.goto("/#/people");
   await host.getByLabel("회원 검색").fill("오투수");
   await enter(member, "pitcher");
-  await expect(member.locator("main .member-badges")).toHaveText("정회원");
+  await expect(member.locator("main .member-badges")).toHaveText(
+    "정회원창립회원",
+  );
   const update = async () => {
     await host.getByRole("button", { name: "권한 설정" }).click();
     const panel = host.getByRole("dialog");
@@ -315,7 +318,7 @@ test("최고운영자와 위임 관리자의 등급은 구분하고 권한 회�
   await expect(member.locator("aside .operator-badge")).toHaveText("관리자");
   await member.goto("/#/account");
   await expect(member.locator("main .member-badges")).toHaveText(
-    "정회원관리자",
+    "정회원창립회원관리자",
   );
   await expect(member.getByText("회의 관리", { exact: true })).toBeVisible();
   await expect(member.getByText("운영 이력")).toHaveCount(0);
@@ -323,6 +326,22 @@ test("최고운영자와 위임 관리자의 등급은 구분하고 권한 회�
   await expect(member.locator("main .operator-badge")).toHaveCount(1);
   await expect(member.getByText("최고운영자")).toHaveCount(0);
   await update();
+  await expect(member.locator(".operator-badge")).toHaveCount(0);
+  await member.goto("/#/account");
+  const changeFounder = async (name: string) => {
+    await host.getByRole("button", { name, exact: true }).click();
+    const dialog = host.getByRole("dialog");
+    await dialog.getByRole("button", { name, exact: true }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await changeFounder("창립 지정 해제");
+  await expect(member.locator("main .member-badges")).toHaveText("정회원");
+  await expect(member.locator("aside .founder-badge")).toHaveCount(0);
+  await changeFounder("창립 회원 지정");
+  await expect(member.locator("main .member-badges")).toHaveText(
+    "정회원창립회원",
+  );
+  await expect(member.locator("aside .founder-badge")).toHaveText("창립회원");
   await expect(member.locator(".operator-badge")).toHaveCount(0);
   await host.close();
   await member.close();

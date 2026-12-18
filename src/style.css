@@ -96,7 +96,8 @@ summary em {
   align-items: center;
   gap: 6px;
 }
-.operator-badge {
+.operator-badge,
+.founder-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -111,6 +112,10 @@ summary em {
 }
 .operator-badge svg {
   color: var(--gold);
+}
+.founder-badge {
+  background: #fff0c7;
+  color: #69410b;
 }
 aside .member-badges {
   margin-top: 5px;

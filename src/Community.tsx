@@ -9,6 +9,7 @@ import {
   MailFields,
   Empty,
   MemberBadges,
+  FounderBadge,
   OperatorBadge,
   dateLabel,
 } from "./ui";
@@ -211,7 +212,7 @@ export function Members() {
                 <div className="row" key={x.id}>
                   <div>
                     <h3 className="actions">
-                      {x.name} {x.founder && <small>창립</small>}
+                      {x.name} {x.founder && <FounderBadge />}
                       <OperatorBadge member={x} />
                     </h3>
                     <p>

@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  ChevronLeft,
+  CalendarDays,
+  MapPin,
+  Users,
+  ClipboardList,
+  FolderOpen,
+  ArrowRight,
+  Radio,
   ChevronRight,
   Monitor,
   FileText,
@@ -20,86 +26,17 @@ import {
   useApp,
   type Room,
 } from "./ui";
-import { VoteCard, NewVote } from "./Voting";
+import { Agenda, SlideViewer, loadPDF } from "./Presentation";
 import { rehearsal, upload, readFile } from "./api";
 import type { Asset } from "../functions/src/model";
-import type { PDFDocumentProxy } from "pdfjs-dist";
-import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-async function loadPDF(blob: Blob) {
-  const lib = await import("pdfjs-dist");
-  lib.GlobalWorkerOptions.workerSrc = worker;
-  return lib.getDocument({ data: await blob.arrayBuffer() }).promise;
-}
-function Pdf({ id, page }: { id: string; page: number }) {
-  const canvas = useRef<HTMLCanvasElement>(null),
-    [pdf, set] = useState<PDFDocumentProxy>(),
-    [error, say] = useState("");
-  useEffect(() => {
-    let off = false,
-      doc: PDFDocumentProxy | undefined;
-    readFile(id)
-      .then(loadPDF)
-      .then((result) => {
-        doc = result;
-        if (!off) set(result);
-        else void doc.loadingTask.destroy();
-      })
-      .catch(() =>
-        say("자료를 열 수 없습니다. 파일과 접근 권한을 확인해 주세요."),
-      );
-    return () => {
-      off = true;
-      void doc?.loadingTask.destroy();
-    };
-  }, [id]);
-  useEffect(() => {
-    if (!pdf) return;
-    let off = false,
-      cancel = () => {};
-    pdf
-      .getPage(page)
-      .then((p) => {
-        if (off || !canvas.current) return;
-        const c = canvas.current,
-          base = p.getViewport({ scale: 1 }),
-          viewport = p.getViewport({
-            scale: Math.min(1700 / base.width, 2200 / base.height),
-          });
-        c.width = viewport.width;
-        c.height = viewport.height;
-        const task = p.render({ canvas: c, viewport });
-        cancel = () => task.cancel();
-        return task.promise;
-      })
-      .catch(() => {
-        if (!off) say("페이지를 불러올 수 없습니다.");
-      });
-    return () => {
-      off = true;
-      cancel();
-    };
-  }, [page, pdf]);
-  return error ? (
-    <p role="alert">{error}</p>
-  ) : (
-    <>
-      {!pdf && <p>발표자료 여는 중…</p>}
-      <canvas
-        className="w-full"
-        ref={canvas}
-        aria-label={"회의자료 " + page + "쪽"}
-      />
-    </>
-  );
-}
 function AddMaterial({ g }: { g: Room }) {
   const { run } = useApp(),
     scopes = ["관리자", "정회원", "준회원"];
   return (
-    <Modal label="자료 등록">
+    <Modal label="회의자료 등록">
       {(close) => (
         <Form
-          submit="자료 등록"
+          submit="회의자료 등록"
           onSave={async (p, f) => {
             const original = f.get("original") as File,
               pdf = f.get("pdf") as File;
@@ -167,13 +104,26 @@ function Attendance({ g }: { g: Room }) {
     "/" +
     g.qr;
   return (
-    <details className="card">
-      <summary>출석 관리 · {g.attendance.length}명 출석</summary>
+    <details className="meeting-fold">
+      <summary>
+        <Users size={18} aria-hidden />
+        출석 QR과 명단 <b>{g.attendance.length}명 출석</b>
+      </summary>
       <div className="stack mt-4">
         {g.expires > now ? (
           <>
-            <QRCodeSVG value={url} size={190} marginSize={3} />
-            <p>{new Date(g.expires).toLocaleTimeString("ko-KR")}까지 유효</p>
+            <QRCodeSVG
+              value={url}
+              size={190}
+              className="mx-auto"
+              marginSize={3}
+            />
+            <p>
+              {new Date(g.expires).toLocaleTimeString("ko-KR", {
+                timeZone: "Asia/Seoul",
+              })}
+              까지 유효
+            </p>
           </>
         ) : (
           <p>QR 코드가 만료됐습니다.</p>
@@ -182,7 +132,7 @@ function Attendance({ g }: { g: Room }) {
           className="secondary"
           onClick={() => run({ action: "refreshQr", id: g.id })}
         >
-          출석 QR 갱신
+          출석 QR 다시 만들기
         </button>
         {data.contacts
           .filter((x) => g.all || x.full)
@@ -192,7 +142,7 @@ function Attendance({ g }: { g: Room }) {
                 {x.name} · {x.full ? "정회원" : "준회원"}
               </span>
               <Action
-                label={g.attendance.includes(x.id) ? "출석 취소" : "직접 출석"}
+                label={g.attendance.includes(x.id) ? "출석 취소" : "출석 처리"}
                 command={{
                   action: g.attendance.includes(x.id)
                     ? "removeAttendance"
@@ -376,47 +326,63 @@ function Presentation({ g, screen }: { g: Room; screen: boolean }) {
     else browse({ file, page: n });
   };
   return (
-    <section className="card stack">
+    <section className="document-card stack">
       <div className="between">
-        <h2>{selected?.title || "회의자료"}</h2>
-        {!screen && g.files.length > 0 && (
+        <div className="document-heading">
+          {selected?.pdf && (
+            <small>
+              {screen
+                ? "회의장 화면"
+                : local
+                  ? "자유 열람"
+                  : host
+                    ? "발표자 화면"
+                    : "발표자와 동기화"}
+            </small>
+          )}
+          <h2>{selected?.title || "회의자료"}</h2>
+        </div>
+        {!screen && selected?.pdf && (
           <button
             className="secondary"
             onClick={() => browse(local ? null : { file: id, page })}
           >
-            {local ? "발표 따라가기" : host ? "개인 열람" : "동기화 해제"}
+            {local
+              ? host
+                ? "발표 제어로 돌아가기"
+                : "발표 따라가기"
+              : host
+                ? "혼자 미리보기"
+                : "동기화 해제"}
           </button>
+        )}
+        {!screen && !selected?.pdf && local && (
+          <button onClick={() => browse(null)}>현재 발표로 돌아가기</button>
         )}
       </div>
       {selected?.pdf ? (
         <>
-          <Pdf id={selected.pdf.id} key={selected.pdf.id} page={page} />
-          <div className="between">
-            {!screen && (
-              <button
-                className="secondary"
-                aria-label="이전 쪽"
-                disabled={page <= 1}
-                onClick={() => move(id, page - 1)}
-              >
-                <ChevronLeft size={18} />
-              </button>
+          {host &&
+            !local &&
+            (selected.pdf.scope === "관리자" ||
+              (g.all && selected.pdf.scope === "정회원")) && (
+              <p className="scope-warning">
+                일부 참석자에게 비공개인 자료입니다. 회의장 화면에 표시되지
+                않습니다.
+              </p>
             )}
-            <b>
-              {page} / {selected.pages} 쪽{" "}
-              {local ? "· 자유 열람" : host ? "· 발표 제어" : ""}
-            </b>
-            {!screen && (
-              <button
-                className="secondary"
-                aria-label="다음 쪽"
-                disabled={page >= selected.pages}
-                onClick={() => move(id, page + 1)}
-              >
-                <ChevronRight size={18} />
-              </button>
-            )}
-          </div>
+          <SlideViewer
+            id={selected.pdf.id}
+            key={selected.pdf.id}
+            page={page}
+            pages={selected.pages}
+            title={selected.title}
+            move={(n) => move(id, n)}
+            g={g}
+            screen={screen}
+            control={host && !local}
+            readOnly={screen}
+          />
         </>
       ) : (
         <Empty>
@@ -425,46 +391,53 @@ function Presentation({ g, screen }: { g: Room; screen: boolean }) {
             : "현재 열람할 발표자료가 없습니다."}
         </Empty>
       )}
-      {!screen &&
-        g.files.map((f) => (
-          <div className="row" key={f.id}>
-            <b>{f.title}</b>
-            <div className="actions">
-              {f.pdf && (
-                <button className="link" onClick={() => move(f.id, 1)}>
-                  <FileText size={16} />
-                  {host && !local ? "발표" : "PDF 열기"}
-                </button>
-              )}
-              {f.pdf && <DownloadAction key={f.pdf.id} file={f.pdf} pdf />}
-              {f.original && (
-                <DownloadAction key={f.original.id} file={f.original} />
-              )}
-              {host && !rehearsal && f.pdf && (
-                <Action
-                  label="공개 범위"
-                  small
-                  command={{ action: "sharing", id: g.id, file: f.id }}
-                >
-                  <Fields
-                    name="pdfScope"
-                    label="PDF"
-                    options={["관리자", "정회원", "준회원"]}
-                    value={f.pdf.scope}
-                  />
-                  {f.original && (
+      {!screen && !!g.files.length && (
+        <details className="meeting-fold file-list">
+          <summary>
+            <FolderOpen size={18} aria-hidden />
+            자료 목록과 다운로드 <b>{g.files.length}건</b>
+          </summary>
+          {g.files.map((f) => (
+            <div className="row" key={f.id}>
+              <b>{f.title}</b>
+              <div className="actions">
+                {f.pdf && (
+                  <button className="link" onClick={() => move(f.id, 1)}>
+                    <FileText size={16} />
+                    {host && !local ? "이 자료로 발표" : "PDF 열기"}
+                  </button>
+                )}
+                {f.pdf && <DownloadAction key={f.pdf.id} file={f.pdf} pdf />}
+                {f.original && (
+                  <DownloadAction key={f.original.id} file={f.original} />
+                )}
+                {host && !rehearsal && f.pdf && (
+                  <Action
+                    label="자료 공개 범위 수정"
+                    small
+                    command={{ action: "sharing", id: g.id, file: f.id }}
+                  >
                     <Fields
-                      name="originalScope"
-                      label="원본"
+                      name="pdfScope"
+                      label="PDF"
                       options={["관리자", "정회원", "준회원"]}
-                      value={f.original.scope}
+                      value={f.pdf.scope}
                     />
-                  )}
-                </Action>
-              )}
+                    {f.original && (
+                      <Fields
+                        name="originalScope"
+                        label="원본"
+                        options={["관리자", "정회원", "준회원"]}
+                        value={f.original.scope}
+                      />
+                    )}
+                  </Action>
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </details>
+      )}
       {host && !rehearsal && <AddMaterial g={g} />}
     </section>
   );
@@ -473,9 +446,16 @@ function RoomPage({ g, screen }: { g: Room; screen: boolean }) {
   const { data, can, route, run } = useApp(),
     host = can("회의") && !screen;
   const votes = data.ballots.filter((v) => v.meeting === g.id);
-  const current =
-    votes.find((v) => ["진행", "정지"].includes(v.status)) ||
-    votes.filter((v) => v.closed).sort((a, b) => b.closed - a.closed)[0];
+  const active = votes.find((v) => ["진행", "정지"].includes(v.status));
+  const jumpToVote = () => {
+    const toggle = document.querySelector<HTMLButtonElement>(
+      "#ballot-panel .agenda-toggle",
+    );
+    if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+    toggle?.focus({ preventScroll: true });
+    document.getElementById("ballot-panel")?.scrollIntoView({ block: "start" });
+  };
+  const state = g.open ? "진행 중" : g.finished ? "종료" : "준비 중";
   const qr = route[2],
     tried = useRef("");
   useEffect(() => {
@@ -488,57 +468,84 @@ function RoomPage({ g, screen }: { g: Room; screen: boolean }) {
   }, [qr, g.id, screen, run]);
   return (
     <>
-      <Title
-        title={g.title}
-        kicker={g.open ? "LIVE MEETING" : g.finished ? "ARCHIVE" : "MEETING"}
-      >
-        {host && (
-          <a
-            href={"#/screen/" + g.id}
-            target="_blank"
-            rel="noreferrer"
-            className="button secondary"
-          >
-            <Monitor size={16} />
-            회의장 화면
-          </a>
-        )}
-      </Title>
-      {!screen && (
-        <div className="between">
-          <p>
-            {dateLabel(g.date)} · {g.place} ·{" "}
-            {g.attended
-              ? "출석 완료"
-              : g.open
-                ? "출석 전"
-                : g.finished
-                  ? "종료"
-                  : "준비 중"}
-          </p>
-          {host &&
-            !g.finished &&
-            (g.open ? (
-              <Action
-                label="회의 종료"
-                command={{ action: "finish", id: g.id }}
-              />
-            ) : (
-              <Action label="회의 시작" command={{ action: "start", id: g.id }}>
-                {rehearsal ? (
-                  <p>
-                    가상 회원으로 회의 진행을 연습합니다. 실제 알림과 메일은
-                    발송되지 않습니다.
-                  </p>
-                ) : (
-                  <MailFields />
-                )}
-              </Action>
-            ))}
+      <section className="room-heading">
+        <div className="room-overview">
+          <div className="actions">
+            <em className={g.open ? "meeting-live" : ""}>
+              {g.open && <Radio size={15} aria-hidden />}
+              {state}
+            </em>
+            {!screen && (
+              <span>
+                {g.attended
+                  ? "출석 완료"
+                  : g.open
+                    ? "출석 전"
+                    : g.foundersOnly
+                      ? "창립회원 표결"
+                      : "회원 회의"}
+              </span>
+            )}
+            {host && (
+              <span>
+                출석 {g.attendance.length}명 · 재적 {g.roster}명
+              </span>
+            )}
+          </div>
+          <h1>{g.title}</h1>
+          <div className="meeting-meta">
+            <span>
+              <CalendarDays size={16} />
+              {dateLabel(g.date)}
+            </span>
+            <span>
+              <MapPin size={16} />
+              {g.place}
+            </span>
+          </div>
         </div>
-      )}
+        {host && (
+          <div className="actions room-buttons">
+            {!g.finished &&
+              (g.open ? (
+                <Action
+                  label="회의 종료"
+                  command={{ action: "finish", id: g.id }}
+                >
+                  <p>
+                    회의를 종료하면 출석과 투표, 발표자료를 더 이상 변경할 수
+                    없습니다.
+                  </p>
+                </Action>
+              ) : (
+                <Action
+                  label="회의 시작"
+                  command={{ action: "start", id: g.id }}
+                >
+                  {rehearsal ? (
+                    <p>
+                      연습 회의를 시작합니다. 실제 알림과 메일은 발송되지
+                      않습니다.
+                    </p>
+                  ) : (
+                    <MailFields />
+                  )}
+                </Action>
+              ))}
+            <a
+              href={"#/screen/" + g.id}
+              target="_blank"
+              rel="noreferrer"
+              className="button secondary"
+            >
+              <Monitor size={17} aria-hidden />
+              회의장 화면 열기
+            </a>
+          </div>
+        )}
+      </section>
       {rehearsal && host && (
-        <div className="card between">
+        <div className="between practice-actions">
           <div>
             <strong>진행 연습</strong>
             <p>
@@ -574,57 +581,56 @@ function RoomPage({ g, screen }: { g: Room; screen: boolean }) {
           </div>
         </div>
       )}
-      {host && g.open && <Attendance g={g} />}
-      {!screen && (g.details || (host && !g.finished)) && (
-        <details className="card" open={!g.open && !!g.details}>
-          <summary>회의 내용과 안건 안내</summary>
-          {g.details && <p className="whitespace-pre-wrap">{g.details}</p>}
-          {host && !g.finished && (
-            <Action
-              small
-              label="회의 내용 수정"
-              command={{ action: "meetingDetails", id: g.id }}
-            >
-              <label>
+      {!screen && (
+        <div className="meeting-folds">
+          {host && g.open && <Attendance g={g} />}
+          {!screen && (g.details || (host && !g.finished)) && (
+            <details className="meeting-fold">
+              <summary>
+                <ClipboardList size={18} aria-hidden />
                 회의 내용과 안건 안내
-                <textarea
-                  name="details"
-                  rows={12}
-                  maxLength={8000}
-                  defaultValue={g.details}
-                />
-              </label>
-            </Action>
+              </summary>
+              {g.details && <p className="whitespace-pre-wrap">{g.details}</p>}
+              {host && !g.finished && (
+                <Action
+                  small
+                  label="회의 내용 수정"
+                  command={{ action: "meetingDetails", id: g.id }}
+                >
+                  <label>
+                    회의 내용과 안건 안내
+                    <textarea
+                      name="details"
+                      rows={12}
+                      maxLength={8000}
+                      defaultValue={g.details}
+                    />
+                  </label>
+                </Action>
+              )}
+            </details>
           )}
-        </details>
+          {active && (
+            <button
+              className="jump-vote"
+              onClick={jumpToVote}
+              aria-label={"현재 투표로 이동 · " + active.title}
+            >
+              <span role="status">
+                {active.status === "정지" ? "일시정지" : "투표 바로가기"} ·{" "}
+                {active.total}/{active.possible}명 참여
+              </span>{" "}
+              <ArrowRight size={16} />
+            </button>
+          )}
+        </div>
       )}
       <div className="room" id="room">
-        <div>
+        <div className="room-doc">
           <Presentation g={g} screen={screen} />
         </div>
-        <div className="stack" id="ballot-panel">
-          <div className="between">
-            <h2>안건 목록</h2>
-            {!screen && can("투표") && !g.finished && <NewVote room={g} />}
-          </div>
-          {!votes.length && <Empty>등록된 안건이 없습니다.</Empty>}
-          {screen ? (
-            <>
-              {votes.map((v) => (
-                <p key={v.id}>
-                  {v.title} · {v.status}
-                </p>
-              ))}
-              {current && <VoteCard v={current} screen />}
-            </>
-          ) : (
-            [...votes]
-              .sort(
-                (a, b) =>
-                  Number(b.id === current?.id) - Number(a.id === current?.id),
-              )
-              .map((v) => <VoteCard key={v.id} v={v} />)
-          )}
+        <div id="ballot-panel">
+          <Agenda g={g} screen={screen} />
         </div>
       </div>
     </>
@@ -677,7 +683,7 @@ export function Meetings({ screen = false }: { screen?: boolean }) {
       </Title>
       {!data.meetings.length && <Empty>준비된 회의가 없습니다.</Empty>}
       {data.meetings.map((g) => (
-        <a key={g.id} className="card row" href={"#/meet/" + g.id}>
+        <a key={g.id} className="meeting-entry between" href={"#/meet/" + g.id}>
           <div>
             <small>
               {g.open ? "진행 중" : g.finished ? "종료" : "준비 중"}
@@ -687,7 +693,14 @@ export function Meetings({ screen = false }: { screen?: boolean }) {
               {dateLabel(g.date)} · {g.place}
             </p>
           </div>
-          <ChevronRight />
+          <span className="actions">
+            {g.open
+              ? "회의 입장"
+              : g.finished
+                ? "회의 결과 보기"
+                : "회의 준비 보기"}
+            <ChevronRight size={18} />
+          </span>
         </a>
       ))}
     </>

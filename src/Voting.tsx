@@ -159,7 +159,17 @@ export function BallotFields({
     </>
   );
 }
-export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
+export function VoteCard({
+  v,
+  screen = false,
+  presenting = false,
+  compact = false,
+}: {
+  v: Vote;
+  screen?: boolean;
+  presenting?: boolean;
+  compact?: boolean;
+}) {
   const { can, busy, run, data } = useApp(),
     [choice, pick] = useState(-1);
   const remaining = v.possible - v.total - (v.allowed && !v.joined ? 1 : 0);
@@ -168,14 +178,30 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
   const result = v.result;
   const parent = data.articles.find((a) => a.id === v.article);
   const { route } = useApp();
-  const founders = data.meetings.find((g) => g.id === v.meeting)?.foundersOnly;
+  const meeting = data.meetings.find((g) => g.id === v.meeting);
+  const founders = meeting?.foundersOnly;
+  const shared = screen || presenting;
+  const blocked =
+    meeting && !meeting.open
+      ? meeting.finished
+        ? "종료된 회의입니다."
+        : "회의를 시작하면 투표를 열 수 있습니다."
+      : meeting &&
+          data.ballots.some(
+            (b) =>
+              b.meeting === meeting.id &&
+              b.id !== v.id &&
+              ["진행", "정지"].includes(b.status),
+          )
+        ? "진행 중인 투표를 먼저 마감해 주세요."
+        : "";
   return (
     <section className="card stack ballot">
       <div className="between">
         <small>
           {v.kind} · {v.round}차 {v.manual && "· 현장 등록"}
         </small>
-        <em>{v.status}</em>
+        {!compact && <em>{v.status}</em>}
       </div>
       {parent &&
         (route[0] === "vote" ? (
@@ -200,7 +226,7 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
           회의실 · {data.meetings.find((g) => g.id === v.meeting)?.title}
         </a>
       )}
-      <h2>{v.title}</h2>
+      {!compact && <h2>{v.title}</h2>}
       {v.singleCandidate && <strong>단독 후보 · {v.singleCandidate}</strong>}
       {v.kind === "후보 미정" && (
         <p>추천과 본인 동의를 마친 뒤 후보를 등록해 주세요.</p>
@@ -215,7 +241,7 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
             : v.electorate}{" "}
         · {v.named ? "기명" : "무기명"} · {v.reveal} 공개
       </p>
-      {v.named && !screen && (
+      {v.named && !shared && (
         <p>
           개인별 선택은 작성자와 투표 관리자
           {v.publicNames ? " 및 투표 대상 정회원" : ""}에게 공개됩니다.
@@ -237,7 +263,10 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
         </div>
         <progress aria-label="투표율" value={ratio} max={100} />
       </div>
-      {!screen &&
+      {shared && !result && v.kind !== "후보 미정" && (
+        <p className="agenda-options">{v.options.join(" · ")}</p>
+      )}
+      {!shared &&
         v.status === "진행" &&
         (v.joined ? (
           <strong className="success">투표 완료 · 정상 접수됐습니다.</strong>
@@ -288,7 +317,7 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
             <div className="between" key={i}>
               <span>
                 {v.options[i]}
-                {!screen && result.names.length > 0 && (
+                {!shared && result.names.length > 0 && (
                   <small>
                     {" " +
                       result.names
@@ -303,13 +332,13 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
           ))}
         </div>
       )}
-      {v.reason && !screen && <p>처리 사유 · {v.reason}</p>}
+      {v.reason && !shared && <p>처리 사유 · {v.reason}</p>}
       {v.manager && !screen && (
         <div className="actions">
           {!v.meeting && <Reminder id={v.id} title={v.title} />}
           {can("투표") && v.status === "준비" && v.meeting && (
             <Action
-              label="판정 기준 수정"
+              label="투표 대상·기준 수정"
               command={cmd("configureVote")}
               transform={(p) => ({ ...p, majority: p.mode === "참여자 과반" })}
             >
@@ -378,7 +407,8 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
               </p>
             </Action>
           )}
-          {v.status === "준비" && v.kind !== "후보 미정" && (
+          {v.status === "준비" && blocked && <p>{blocked}</p>}
+          {v.status === "준비" && !blocked && v.kind !== "후보 미정" && (
             <Action label="투표 시작" command={cmd("openVote")}>
               <p>투표 대상과 판정 기준을 확인했나요?</p>
               {v.singleCandidate && <p>단독 후보 · {v.singleCandidate}</p>}
@@ -419,18 +449,31 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
             </Action>
           )}
           {v.status === "진행" && (
-            <Action label="일시정지" command={cmd("pause")} />
+            <Action
+              label={v.meeting ? "투표 일시정지" : "일시정지"}
+              command={cmd("pause")}
+            />
           )}
           {v.status === "정지" && (
-            <Action label="재개" command={cmd("resume")} />
+            <Action
+              label={v.meeting ? "투표 재개" : "재개"}
+              command={cmd("resume")}
+            />
           )}
           {["진행", "정지"].includes(v.status) && (
-            <Action label="마감" command={cmd("close")}>
+            <Action
+              label={v.meeting ? "투표 마감" : "마감"}
+              command={cmd("close")}
+            >
               <p>지금 마감하고 집계 결과를 공개할까요?</p>
             </Action>
           )}
           {can("투표") && v.status !== "준비" && v.status !== "무효" && (
-            <Action small label="무효 처리" command={cmd("void")}>
+            <Action
+              small
+              label={v.meeting ? "투표 무효 처리" : "무효 처리"}
+              command={cmd("void")}
+            >
               <label>
                 무효 사유
                 <input name="reason" required />

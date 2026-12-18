@@ -1,0 +1,250 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { apply, view, fileAccess } from "../functions/src/club";
+import { fixture, actor } from "../scripts/fixture";
+import { allowedMail, assess, uid } from "../functions/src/model";
+const admin = actor("captain"),
+  player = actor("batter"),
+  rookie = actor("rookie");
+test("준회원·비회원이 명단, 회비와 게시판에 접근하거나 승급할 수 없다", () => {
+  const c = fixture();
+  for (const a of [rookie, actor("newbie")]) {
+    const u = view(c, a);
+    assert.equal(u.members.length + u.fees.length, 0);
+    assert(!u.articles.some((x) => x.kind === "게시판"));
+    assert.throws(() => apply(c, a, { action: "approve", id: a.uid }));
+    assert.throws(() =>
+      apply(c, a, { action: "cast", id: c.ballots[0].id, index: 0 }),
+    );
+  }
+  apply(c, admin, { action: "approve", id: rookie.uid });
+  assert(view(c, rookie).members.length);
+  assert.deepEqual(view(c, rookie).me?.roles, []);
+});
+test("QR 중복 출석, 늦은 출석, 무기명, 회칙 제정 기준, 마감 후 제출", () => {
+  const c = fixture(),
+    g = c.meetings[0],
+    v = c.ballots[0],
+    late = actor("c8"),
+    vote = { action: "cast", id: v.id, index: 0 };
+  assert.throws(() => apply(c, late, vote));
+  const q = { action: "attend", id: g.id, qr: g.qr };
+  assert.throws(() => apply(c, late, q, g.expires));
+  apply(c, late, q);
+  apply(c, late, q);
+  assert.equal(g.attendance.length, 9);
+  apply(c, late, vote);
+  apply(c, late, { ...vote, index: 1 });
+  assert.equal(v.joined.length, 6);
+  assert.deepEqual(v.choices, []);
+  assert.equal(view(c, admin).ballots[0].result, null);
+  apply(c, player, vote);
+  apply(c, admin, vote);
+  apply(c, admin, { action: "close", id: v.id });
+  assert.equal(assess(v).outcome, "가결");
+  assert.throws(() => apply(c, late, vote));
+});
+test("일반 투표의 공개 기준과 기명 선택을 준회원에 대해 분리한다", () => {
+  const c = fixture();
+  for (const reveal of ["실시간", "마감 후", "본인 투표 후"]) {
+    apply(c, admin, {
+      action: "newVote",
+      title: "일정",
+      kind: "설문",
+      options: ["토", "일"],
+      named: true,
+      publicNames: true,
+      reveal,
+      electorate: "준회원 포함",
+    });
+    const v = c.ballots.at(-1)!,
+      get = () => view(c, rookie).ballots.at(-1)!;
+    assert.equal(!!get().result, reveal === "실시간");
+    apply(c, rookie, { action: "cast", id: v.id, index: 1 });
+    assert.equal(!!get().result, reveal !== "마감 후");
+    apply(c, admin, { action: "close", id: v.id });
+    assert.deepEqual(get().result?.names, []);
+    assert.equal(view(c, player).ballots.at(-1)?.result?.names.length, 1);
+  }
+});
+test("정지, 재개, 무효 및 현장 결과를 독립 보존한다", () => {
+  const c = fixture(),
+    v = c.ballots[0],
+    id = v.id;
+  apply(c, admin, { action: "pause", id });
+  assert.throws(() => apply(c, player, { action: "cast", id, index: 1 }));
+  apply(c, admin, { action: "resume", id });
+  apply(c, admin, { action: "void", id, reason: "장애" });
+  apply(c, admin, {
+    action: "manual",
+    id,
+    counts: [6, 1, 1],
+    eligible: 8,
+    reason: "거수",
+  });
+  assert.equal(assess(v).outcome, "무효");
+  assert.equal(assess(c.ballots[1]).outcome, "부결");
+  assert.equal(v.joined.length, 5);
+});
+test("동률 후보를 누락하지 않고 관리자가 결선 후보를 선택한다", () => {
+  const c = fixture();
+  apply(c, admin, {
+    action: "newVote",
+    kind: "복수 후보",
+    title: "회장",
+    options: ["가", "나", "다"],
+    reveal: "마감 후",
+    electorate: "정회원",
+  });
+  const v = c.ballots[1];
+  v.counts = [4, 2, 2, 0];
+  apply(c, admin, { action: "close", id: v.id });
+  assert.deepEqual(assess(v).recommended, ["가", "나", "다"]);
+  apply(c, admin, {
+    action: "runoff",
+    id: v.id,
+    options: ["가", "다"],
+    reason: "현장 합의",
+  });
+  assert.deepEqual(c.ballots[2].counts, [0, 0, 0]);
+});
+test("회계 중복 승인과 비공개 증빙", () => {
+  const c = fixture(),
+    id = c.fees[1].id,
+    receipt = { id: uid(), name: "증빙.pdf" };
+  apply(c, admin, {
+    action: "entry",
+    opening: true,
+    date: "2026-05-01",
+    amount: 100000,
+  });
+  apply(c, player, { action: "request", id, memo: "이체" });
+  apply(c, admin, { action: "paid", id });
+  assert.throws(() => apply(c, admin, { action: "paid", id }));
+  apply(c, admin, {
+    action: "entry",
+    date: "2026-05-05",
+    amount: 10000,
+    title: "대관",
+    expense: true,
+    receipt,
+  });
+  assert.equal(
+    c.ledger.reduce((a, b) => a + b.amount, 0),
+    120000,
+  );
+  assert.throws(() => fileAccess(c, player, receipt.id));
+  assert.equal(view(c, player).fees.length, 1);
+});
+test("메일 제외 대상과 발송 직전의 권한 변경을 반영한다", () => {
+  const c = fixture();
+  apply(c, admin, {
+    action: "article",
+    kind: "공지",
+    important: true,
+    title: "공지",
+    body: "본문",
+    exclude: ["batter"],
+  });
+  assert.equal(c.mail.length, 9);
+  assert(!c.mail.some((j) => j.uid === "batter"));
+  const job = c.mail.find((j) => j.uid === "pitcher")!;
+  c.members[2].full = false;
+  assert(!allowedMail(c, job));
+});
+test("확정본 동의와 자료별 권한", () => {
+  const c = fixture(),
+    g = c.meetings[0],
+    original = { id: uid(), name: "원본.pptx", scope: "관리자" },
+    pdf = { id: uid(), name: "발표.pdf", scope: "준회원" };
+  apply(c, admin, {
+    action: "material",
+    id: g.id,
+    original,
+    pdf,
+    pages: 12,
+    title: "안건",
+  });
+  assert.equal(fileAccess(c, rookie, pdf.id), pdf.id);
+  assert.throws(() => fileAccess(c, player, original.id));
+  apply(c, admin, { action: "rule", title: "확정본", body: "본문" });
+  assert.equal(view(c, player).active, false);
+  apply(c, player, { action: "consent", version: c.rules.at(-1)!.id });
+  assert(view(c, player).active);
+});
+test("안건별 기준은 개시 전까지만 수정하고 출석과 재적 수를 구분한다", () => {
+  const c = fixture(),
+    g = c.meetings[0];
+  apply(c, admin, { action: "close", id: c.ballots[0].id });
+  apply(c, admin, {
+    action: "newVote",
+    title: "조정",
+    kind: "일반 안건",
+    meeting: g.id,
+    quorum: 6,
+    electorate: "현장",
+  });
+  const v = c.ballots.at(-1)!;
+  const change = {
+    action: "configureVote",
+    id: v.id,
+    quorum: 6,
+    electorate: "정회원",
+    majority: false,
+    threshold: 7,
+  };
+  apply(c, admin, change);
+  apply(c, admin, { action: "openVote", id: v.id });
+  assert.equal(view(c, player).ballots.at(-1)?.possible, 10);
+  assert.throws(() => apply(c, admin, change));
+  for (const m of c.members.slice(0, 5))
+    apply(c, actor(m.id), { action: "cast", id: v.id, index: 0 });
+  apply(c, admin, { action: "close", id: v.id });
+  assert.equal(assess(v).outcome, "정족수 미달");
+});
+test("권한 회수는 새 원본·PDF 조회와 회의 진행을 막는다", () => {
+  const c = fixture(),
+    g = c.meetings[0],
+    pdf = { id: uid(), name: "발표.pdf", scope: "준회원" };
+  apply(c, admin, {
+    action: "material",
+    id: g.id,
+    pdf,
+    pages: 2,
+    title: "회의",
+  });
+  apply(c, admin, { action: "roles", id: player.uid, roles: ["회의"] });
+  apply(c, player, {
+    action: "sharing",
+    id: g.id,
+    file: g.current,
+    pdfScope: "관리자",
+  });
+  assert.throws(() => fileAccess(c, rookie, pdf.id));
+  assert.equal(fileAccess(c, player, pdf.id), pdf.id);
+  apply(c, admin, { action: "roles", id: player.uid, roles: [] });
+  assert.throws(() => fileAccess(c, player, pdf.id));
+  assert.throws(() =>
+    apply(c, player, { action: "present", id: g.id, file: g.current, page: 2 }),
+  );
+});
+test("회의 시작은 한 번, 안건 개시와 QR 갱신은 추가 메일 없음", () => {
+  const c = fixture(),
+    g = c.meetings[0];
+  g.open = false;
+  apply(c, admin, { action: "start", id: g.id, exclude: ["rookie"] });
+  assert.equal(c.mail.length, 10);
+  assert.throws(() => apply(c, admin, { action: "start", id: g.id }));
+  apply(c, admin, { action: "refreshQr", id: g.id });
+  apply(c, admin, { action: "close", id: c.ballots[0].id });
+  apply(c, admin, {
+    action: "newVote",
+    kind: "일반 안건",
+    meeting: g.id,
+    quorum: 6,
+    electorate: "현장",
+    title: "두 번째 안건",
+  });
+  apply(c, admin, { action: "openVote", id: c.ballots.at(-1)!.id });
+  assert.equal(c.mail.length, 10);
+});

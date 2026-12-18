@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+   match /sync/revision {
+     allow get: if request.auth != null && request.auth.token.firebase.sign_in_provider == "google.com"
+       && exists(/databases/$(database)/documents/subscribers/$(request.auth.uid));
+   }
+   match /preview/club/sync/revision {
+     allow get: if request.auth != null && request.auth.token.firebase.sign_in_provider == "google.com"
+       && exists(/databases/$(database)/documents/preview/club/subscribers/$(request.auth.uid));
+   }
+   match /{document=**} { allow read, write: if false; }
+ }
+}

@@ -1,0 +1,75 @@
+import { initializeApp, deleteApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import assert from "node:assert/strict";
+import { commit, readClub } from "../lib/store.js";
+if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || ""))
+  throw Error("Requires local emulator");
+const app = initializeApp({ projectId: "demo-homesteal-ob" });
+const db = getFirestore(app);
+const a = { uid: "local-root", email: "local@example.test", root: true };
+try {
+  const run = (action, p = {}) => commit(db, a, { action, ...p });
+  await run("register", {
+    name: "시험 회원",
+    year: 2020 + "",
+    major: "공학",
+    part: "선수",
+    status: "졸업",
+    agree: true,
+  });
+  const before = await run("newVote", {
+    title: "동시 제출",
+    kind: "일반 안건",
+    reveal: "마감 후",
+    electorate: "정회원",
+    noMail: true,
+  });
+  const id = before.ballots[0].id;
+  await Promise.all([0, 1, 0].map((index) => run("cast", { id, index })));
+  const after = await run("close", { id });
+  assert.equal(after.ballots[0].total, 1);
+  const c = await readClub(db);
+  assert.equal(c.ballots[0].joined.length, 1);
+  assert.equal(c.ballots[0].choices.length, 0);
+  const records = (await db.collection("privateClub").get()).docs;
+  const readPart = (name) =>
+    records.find((d) => d.id.startsWith(name + "-")).get("data");
+  assert.ok(!readPart("tallies").includes(a.uid));
+  assert.ok(!readPart("participation").includes("counts"));
+  assert.ok(!readPart("ballots").includes("joined"));
+  const practice = (action, fields = {}) =>
+    commit(db, a, { action, ...fields }, Date.now, "preview/club/");
+  assert.equal((await practice("read")).me, null);
+  await practice("register", {
+    name: "테스트",
+    year: "2015",
+    major: "기계",
+    part: "매니저",
+    status: "졸업",
+    agree: true,
+  });
+  await practice("article", {
+    kind: "공지",
+    title: "중요",
+    body: "미발송",
+    important: true,
+  });
+  const preview = await readClub(db, undefined, "preview/club/");
+  assert.equal(preview.mail.length, 0);
+  assert.equal(preview.articles.length, 1);
+  assert.equal(preview.ballots.length, 0);
+  assert.equal((await readClub(db)).articles.length, 0);
+  const endpoint =
+    "http://" +
+    process.env.FIRESTORE_EMULATOR_HOST +
+    "/v1/projects/demo-homesteal-ob/databases/(default)/documents/";
+  for (const key of ["privateClub/members-0000000000", "sync/revision"]) {
+    const r = await fetch(endpoint + key);
+    assert.equal(r.status, 403);
+  }
+  console.log(
+    "OK: concurrent transaction, anonymous storage, unauthenticated read denial",
+  );
+} finally {
+  await deleteApp(app);
+}

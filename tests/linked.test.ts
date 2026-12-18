@@ -71,6 +71,15 @@ test("일정 투표의 원글 관리와 투표 관리 권한, 모임 취소, 연
     apply(c, member, { action: "article", ...schedule, cancelled: true }),
   );
   apply(c, member, { action: "close", id: v.id });
+  assert.throws(
+    () => apply(c, member, { action: "article", ...schedule, cancelled: true }),
+    /진행 중인 회의/,
+  );
+  assert.equal(schedule.cancelled, false);
+  const meeting = c.meetings[0];
+  apply(c, staff, { action: "refreshQr", id: meeting.id });
+  apply(c, staff, { action: "close", id: c.ballots[0].id });
+  apply(c, staff, { action: "finish", id: meeting.id });
   apply(c, member, { action: "article", ...schedule, cancelled: true });
   assert.throws(() => apply(c, member, cmd));
 });

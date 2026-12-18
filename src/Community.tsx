@@ -250,7 +250,12 @@ export function Members() {
                             label={
                               x.founder ? "창립 지정 해제" : "창립 회원 지정"
                             }
-                            command={{ action: "founder", id: x.id }}
+                            key={String(x.founder)}
+                            command={{
+                              action: "founder",
+                              id: x.id,
+                              founder: !x.founder,
+                            }}
                             small
                           />
                           {x.id !== d.me?.id && (

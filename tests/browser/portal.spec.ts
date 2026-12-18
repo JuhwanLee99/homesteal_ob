@@ -46,7 +46,9 @@ test("첫 화면, 원본 로고와 반응형", async ({ page }) => {
     await expect(page.getByText("Google로 로그인")).toBeVisible();
   }
 });
-test("모바일 정회원의 투표와 PC 실시간 집계", async ({ browser }) => {
+test("모바일 정회원의 투표와 응답 유실 후 재확인, PC 실시간 집계", async ({
+  browser,
+}) => {
   const host = await browser.newPage({
     viewport: { width: 1440, height: 900 },
   });
@@ -75,8 +77,25 @@ test("모바일 정회원의 투표와 PC 실시간 집계", async ({ browser })
     path: "test-results/meeting-mobile.png",
     fullPage: true,
   });
-  await member.getByRole("button", { name: "투표 제출" }).click();
+  let attempts = 0;
+  await member.route("**/_practice", async (route) => {
+    if (route.request().postDataJSON().action !== "cast")
+      return route.continue();
+    if (++attempts === 1) return route.abort("internetdisconnected");
+    const accepted = await route.fetch();
+    expect(accepted.ok()).toBe(true);
+    return route.abort("connectionreset");
+  });
+  const submit = member.getByRole("button", { name: "투표 제출" });
+  const warning = member.getByText(/접수 여부를 다시/);
+  await submit.click();
+  await expect(warning).toBeVisible();
+  await expect(host.getByText("5 / 8명 참여")).toBeVisible();
+  await submit.click();
   await expect(member.getByText(/정상 접수됐습니다/)).toBeVisible();
+  await expect(warning).toHaveCount(0, { timeout: 1500 });
+  await expect(submit).toHaveCount(0);
+  expect(attempts).toBe(2);
   await expect(host.getByText("6 / 8명 참여")).toBeVisible();
   await host.getByRole("button", { name: "투표 마감", exact: true }).click();
   await host
@@ -420,9 +439,21 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   await expect(full).toBeHidden();
   await host.setViewportSize({ width: 1280, height: 820 });
   await material.locator("summary").click();
+  await expect(
+    guest.getByRole("button", { name: /마감 정기 교류전/ }),
+  ).toBeVisible();
+  await expect(guest.getByText(/1 \/ 2 쪽/)).toBeVisible();
   await guest.getByText("동기화 해제").click();
+  await expect(guest.getByText("자유 열람", { exact: true })).toBeVisible();
+  const received = guest.waitForResponse(
+    async (r) =>
+      r.url().endsWith("/_practice") &&
+      r.ok() &&
+      (await r.json()).data?.meetings[0]?.page === 2,
+  );
   await host.getByLabel("다음 쪽").click();
   await expect(host.getByText(/2 \/ 2 쪽/)).toBeVisible();
+  await received;
   await expect(guest.getByText(/1 \/ 2 쪽/)).toBeVisible();
   await guest.getByText("발표 따라가기").click();
   await expect(guest.getByText(/2 \/ 2 쪽/)).toBeVisible();
@@ -474,6 +505,32 @@ test("관리자의 모바일 화면과 명단·회비 처리", async ({ browser 
   await host.getByText("납부 승인").click();
   await host.locator("dialog[open] form button").click();
   await expect(p.getByText("나의 납부액 30,000원")).toBeVisible();
+  const entry = host.getByRole("button", {
+    name: "수입·지출 등록",
+    exact: true,
+  });
+  await entry.click();
+  const form = host.getByRole("dialog");
+  const key = form.locator('[name="requestId"]');
+  const first = await key.inputValue();
+  await form.getByLabel("공개 항목명").fill("모의 대관비");
+  await form.getByLabel("금액").fill("12000");
+  await form.getByLabel("지출로 등록").check();
+  await expect(key).toHaveValue(first);
+  await form.getByRole("button", { name: "수입·지출 등록" }).click();
+  await expect(form).toBeHidden();
+  await expect(p.getByText("모의 대관비")).toBeVisible();
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await fit(p);
+  await p.screenshot({ path: "test-results/finance.png", fullPage: true });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await fit(p);
+  await p.screenshot({
+    path: "test-results/finance-mobile.png",
+    fullPage: true,
+  });
+  await entry.click();
+  await expect(key).not.toHaveValue(first);
   await host.close();
   await p.close();
 });
@@ -519,7 +576,18 @@ test("최고운영자와 위임 관리자의 등급은 구분하고 권한 회�
   await member.goto("/#/people");
   await expect(member.locator("main .operator-badge")).toHaveCount(1);
   await expect(member.getByText("최고운영자")).toHaveCount(0);
+  await member.goto("/#/home");
+  await member.getByText("회의 입장").click();
+  await member.getByRole("link", { name: "회의장 화면 열기" }).waitFor();
+  await member.goto(member.url().replace("#/meet/", "#/screen/"));
+  await expect(member.locator(".stage")).toBeVisible();
   await update();
+  await expect(member.getByText("회의장 화면이 중지되었습니다")).toBeVisible();
+  await expect(member.locator("body")).not.toContainText("오투수");
+  await expect(member.locator(".shell, .stage, form")).toHaveCount(0);
+  await member.screenshot({ path: "test-results/projector-stopped.png" });
+  await member.setViewportSize({ width: 360, height: 800 });
+  await fit(member);
   await expect(member.locator(".operator-badge")).toHaveCount(0);
   await member.goto("/#/account");
   const changeFounder = async (name: string) => {
@@ -769,6 +837,17 @@ test("두 고정 일정과 월별 달력에서 날짜 이동·같은 날 여러 
   await page.reload();
   await expect(page.locator("main .article")).toHaveCount(2);
   await expect(day).toHaveAttribute("aria-pressed", "true");
+  await page.clock.setFixedTime(new Date("2028-05-19T15:00:00Z"));
+  await page.goto("/#/home");
+  await expect(
+    page.getByRole("link", { name: "2028.05.20 10:00 봄 연습", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator("main").getByText("동문 친선전", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator("main").getByText("선후배 교류전", { exact: true }),
+  ).toHaveCount(0);
 });
 
 test("운영자 정회원 승인 확인창은 연습 환경의 미발송 상태를 알린다", async ({

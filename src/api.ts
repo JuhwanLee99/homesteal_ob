@@ -29,18 +29,16 @@ export const practiceUsers: Record<string, string> = __PRACTICE__
     }
   : {};
 async function firebase() {
-  const [{ initializeApp }, auth, functions, db] = await Promise.all([
+  const [{ initializeApp }, auth, functions] = await Promise.all([
     import("firebase/app"),
     import("firebase/auth"),
     import("firebase/functions"),
-    import("firebase/firestore"),
   ]);
   const app = initializeApp(config);
   return {
     auth,
     user: auth.getAuth(app),
-    db,
-    store: db.getFirestore(app),
+    app,
     call: functions.httpsCallable<Input, unknown>(
       functions.getFunctions(app, "asia-northeast3"),
       preview ? "previewPortal" : "portal",
@@ -159,9 +157,12 @@ export async function subscribe(cb: () => void) {
       roomUpdates = undefined;
     };
   }
-  const f = await cloud();
-  return f.db.onSnapshot(
-    f.db.doc(f.store, preview ? "preview/club/sync/revision" : "sync/revision"),
+  const [f, db] = await Promise.all([cloud(), import("firebase/firestore")]);
+  return db.onSnapshot(
+    db.doc(
+      db.getFirestore(f.app),
+      preview ? "preview/club/sync/revision" : "sync/revision",
+    ),
     () => cb(),
     () => cb(),
   );

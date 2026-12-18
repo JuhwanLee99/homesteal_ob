@@ -179,6 +179,9 @@ export function VoteCard({
   const parent = data.articles.find((a) => a.id === v.article);
   const { route } = useApp();
   const meeting = data.meetings.find((g) => g.id === v.meeting);
+  const hasNext = data.ballots.some((b) => b.parent === v.id);
+  const canPrepare = can("투표") && !meeting?.finished;
+  const canEdit = canPrepare && v.status === "준비";
   const founders = meeting?.foundersOnly;
   const shared = screen || presenting;
   const blocked =
@@ -336,11 +339,14 @@ export function VoteCard({
       {v.manager && !screen && (
         <div className="actions">
           {!v.meeting && <Reminder id={v.id} title={v.title} />}
-          {can("투표") && v.status === "준비" && v.meeting && (
+          {canEdit && v.meeting && (
             <Action
               label="투표 대상·기준 수정"
               command={cmd("configureVote")}
-              transform={(p) => ({ ...p, majority: p.mode === "참여자 과반" })}
+              transform={(p) => ({
+                ...p,
+                majority: p.mode === "참여자 과반",
+              })}
             >
               <Fields
                 name="electorate"
@@ -376,7 +382,7 @@ export function VoteCard({
               </label>
             </Action>
           )}
-          {can("투표") && v.nomination && v.status === "준비" && !v.parent && (
+          {canEdit && v.nomination && !v.parent && (
             <Action
               label={v.kind === "후보 미정" ? "후보 등록" : "후보 수정"}
               command={cmd("setCandidates")}
@@ -480,9 +486,11 @@ export function VoteCard({
               </label>
             </Action>
           )}
-          {can("투표") && v.status === "무효" && (
+          {can("투표") && !hasNext && v.status === "무효" && (
             <>
-              <Action label="재투표 준비" command={cmd("redo")} />
+              {!meeting?.finished && (
+                <Action label="재투표 준비" command={cmd("redo")} />
+              )}
               <Action
                 label="현장 결과 입력"
                 command={cmd("manual")}
@@ -508,7 +516,7 @@ export function VoteCard({
               </Action>
             </>
           )}
-          {can("투표") && !!result?.recommended.length && (
+          {canPrepare && !hasNext && !!result?.recommended.length && (
             <Action
               label="결선 준비"
               command={cmd("runoff")}

@@ -26,7 +26,15 @@ import { Meetings } from "./Meeting";
 import { Fees } from "./Finance";
 import { PolicyPage, PolicyLinks } from "./Policies";
 import { Suspended } from "./Withdrawal";
-import { type View, Ctx, useApp, dateLabel, Empty, MemberBadges } from "./ui";
+import {
+  type View,
+  Ctx,
+  useApp,
+  dateLabel,
+  today,
+  Empty,
+  MemberBadges,
+} from "./ui";
 import {
   rehearsal,
   preview,
@@ -57,9 +65,12 @@ const fullOnly = ["people", "board", "fees"];
 function Home() {
   const { data: d } = useApp(),
     m = d.me!;
-  const live = d.meetings.find((g) => g.open),
+  const day = today(),
+    live = d.meetings.find((g) => g.open),
     events = d.articles
-      .filter((x) => x.kind === "일정" && !x.cancelled)
+      .filter(
+        (x) => x.kind === "일정" && !x.cancelled && x.date.slice(0, 10) >= day,
+      )
       .sort((a, b) => a.date.localeCompare(b.date));
   const bullets = d.articles
     .filter((x) => x.kind === "공지")
@@ -162,7 +173,7 @@ function Layout() {
     live = data.ballots.find(
       (x) => x.meeting && x.allowed && !x.joined && x.status === "진행",
     );
-  if (page === "screen" && m.roles.includes("회의"))
+  if (page === "screen")
     return (
       <main className="stage stack">
         {rehearsal && <strong>총회 연습 · 모의 표결</strong>}
@@ -317,6 +328,7 @@ function App() {
     [error, notify] = useState(""),
     [route, path] = useState(routeNow);
   const seq = useRef(0),
+    uncertainVote = useRef<{ id: unknown; message: string } | null>(null),
     lock = useRef(false),
     pending = useRef(false);
   useEffect(() => {
@@ -327,6 +339,7 @@ function App() {
     window.addEventListener("hashchange", handler);
     const off = watch((key) => {
       seq.current++;
+      uncertainVote.current = null;
       auth(key);
       set(null);
     }).catch(() => {
@@ -348,19 +361,29 @@ function App() {
       n = ++seq.current;
     if (write) {
       lock.current = true;
+      uncertainVote.current = null;
       wait(true);
       notify("");
     }
     try {
       const r = await request(p, poll);
-      if (n === seq.current && r) set(r);
+      if (n === seq.current && r) {
+        const vote = uncertainVote.current;
+        if (vote && r.ballots.some((b) => b.id === vote.id && b.joined)) {
+          uncertainVote.current = null;
+          notify((current) => (current === vote.message ? "" : current));
+        }
+        set(r);
+      }
       return true;
     } catch (e) {
       if (n === seq.current) {
         const msg = e instanceof Error ? e.message : "요청 실패";
-        notify(
-          p.action === "cast" ? "접수 여부를 다시 확인해 주세요. " + msg : msg,
-        );
+        if (p.action === "cast") {
+          const message = "접수 여부를 다시 확인해 주세요. " + msg;
+          uncertainVote.current = { id: p.id, message };
+          notify(message);
+        } else notify(msg);
         if (write) setTimeout(() => void run({ action: "read" }), 400);
       }
       return false;
@@ -382,7 +405,10 @@ function App() {
   useEffect(() => {
     if (!id || !registered) return;
     const f = () => void run({ action: "read" }, true);
-    const off = subscribe(f);
+    const off = subscribe(f).catch(() => {
+      notify("실시간 연결을 시작하지 못했습니다. 새로고침해 주세요.");
+      return () => {};
+    });
     window.addEventListener("online", f);
     window.addEventListener("focus", f);
     const timer = demo || rehearsal ? 0 : setInterval(f, 60000);
@@ -401,6 +427,29 @@ function App() {
   }, [error]);
   if (route[0] === "privacy" || route[0] === "conduct")
     return <PolicyPage isPrivacy={route[0] === "privacy"} />;
+  if (
+    route[0] === "screen" &&
+    (!route[1] || !data?.active || !data.me?.roles.includes("회의"))
+  ) {
+    const loading = !data && id !== "" && !error;
+    return (
+      <main className="join">
+        <section className="card stack" role="status">
+          <h1>
+            {loading
+              ? "회의장 화면을 준비하고 있습니다"
+              : "회의장 화면이 중지되었습니다"}
+          </h1>
+          {!loading && (
+            <p>
+              진행자 기기에서 로그인 상태와 회의 권한을 확인한 뒤 회의장 화면을
+              다시 열어 주세요.
+            </p>
+          )}
+        </section>
+      </main>
+    );
+  }
   if (id === "") return <Login />;
   if (!data)
     return (

@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { ChevronLeft, ChevronRight, Monitor, FileText } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Monitor,
+  FileText,
+  Download,
+} from "lucide-react";
 import {
   Action,
   Fields,
@@ -15,7 +21,8 @@ import {
   type Room,
 } from "./ui";
 import { VoteCard, NewVote } from "./Voting";
-import { upload, saveFile, readFile } from "./api";
+import { upload, readFile } from "./api";
+import type { Asset } from "../functions/src/model";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 async function loadPDF(blob: Blob) {
@@ -197,8 +204,87 @@ function Attendance({ g }: { g: Room }) {
     </details>
   );
 }
+// Prepare a short-lived, private browser URL. The member clicks a real link
+// so slow transfers do not turn into background, scripted downloads.
+function MaterialDownload({ file, pdf }: { file: Asset; pdf: boolean }) {
+  const [ready, setReady] = useState<{ url: string; size: number }>();
+  const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let closed = false,
+      url = "";
+    const abort = new AbortController();
+    const dispose = () => {
+      closed = true;
+      abort.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+    setReady(undefined);
+    setError("");
+    const timer = window.setTimeout(() => {
+      dispose();
+      setReady(undefined);
+      setError("저장 링크가 만료됐습니다. 다시 준비해 주세요.");
+    }, 90000);
+    readFile(file.id, abort.signal)
+      .then((data) => {
+        if (closed) return;
+        if (!data.size) throw Error("빈 파일입니다.");
+        const blob = pdf ? data.slice(0, data.size, "application/pdf") : data;
+        url = URL.createObjectURL(blob);
+        setReady({ url, size: blob.size });
+      })
+      .catch(() => {
+        if (!closed) {
+          clearTimeout(timer);
+          setError(
+            "파일을 불러오지 못했습니다. 연결과 열람 권한을 확인해 주세요.",
+          );
+        }
+      });
+    return () => {
+      clearTimeout(timer);
+      dispose();
+    };
+  }, [file.id, attempt, pdf]);
+  return (
+    <div className="stack">
+      <strong className="break-all">{file.name}</strong>
+      {error ? (
+        <>
+          <p role="alert">{error}</p>
+          <button onClick={() => retry((x) => x + 1)}>다시 준비</button>
+        </>
+      ) : !ready ? (
+        <p role="status">파일을 준비하고 있습니다…</p>
+      ) : (
+        <>
+          <p role="status">
+            {ready.size.toLocaleString("ko-KR")}바이트 · 90초 동안 저장할 수
+            있습니다.
+          </p>
+          <a className="button" href={ready.url} download={file.name}>
+            <Download size={17} />
+            기기에 저장
+          </a>
+          <p>
+            저장이 시작되지 않으면 링크를 길게 누르거나 마우스 오른쪽 버튼으로
+            눌러 저장하세요.
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+function DownloadAction({ file, pdf = false }: { file: Asset; pdf?: boolean }) {
+  return (
+    <Modal small label={pdf ? "PDF 저장" : "원본 저장"}>
+      {() => <MaterialDownload key={file.id} file={file} pdf={pdf} />}
+    </Modal>
+  );
+}
 function Presentation({ g, screen }: { g: Room; screen: boolean }) {
-  const { can, run, notify } = useApp(),
+  const { can, run } = useApp(),
     host = can("회의") && !screen && !g.finished;
   const [local, browse] = useState<{ file: string; page: number } | null>(null);
   const id = local?.file || g.current,
@@ -277,17 +363,9 @@ function Presentation({ g, screen }: { g: Room; screen: boolean }) {
                   {host && !local ? "발표" : "PDF 열기"}
                 </button>
               )}
+              {f.pdf && <DownloadAction key={f.pdf.id} file={f.pdf} pdf />}
               {f.original && (
-                <button
-                  className="link"
-                  onClick={() =>
-                    saveFile(f.original!).catch(() =>
-                      notify("파일을 열 수 없습니다."),
-                    )
-                  }
-                >
-                  원본 저장
-                </button>
+                <DownloadAction key={f.original.id} file={f.original} />
               )}
               {host && f.pdf && (
                 <Action

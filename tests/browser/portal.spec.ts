@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 async function enter(page: Page, id: string) {
   await page.goto("/");
@@ -91,6 +92,28 @@ test("준회원 직접 접근 거부와 회원가입", async ({ browser }) => {
   await p.close();
   await n.close();
 });
+async function assertDownload(
+  page: Page,
+  label: string,
+  filename: string,
+  expected: Buffer,
+) {
+  await page.getByRole("button", { name: label, exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(filename, { exact: true })).toBeVisible();
+  const save = dialog.getByRole("link", { name: "기기에 저장" });
+  await expect(save).toHaveAttribute("download", filename);
+  const [file] = await Promise.all([
+    page.waitForEvent("download", { timeout: 8000 }),
+    save.click(),
+  ]);
+  expect(file.suggestedFilename()).toBe(filename);
+  const bytes = await readFile(await file.path());
+  expect(bytes.equals(expected)).toBe(true);
+  await dialog.getByRole("button", { name: "닫기" }).click();
+  await expect(save).toHaveCount(0);
+}
+
 test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser }) => {
   const host = await browser.newPage(),
     guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -129,6 +152,8 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   await host.locator('select[name="pdfScope"]').selectOption("준회원");
   await host.locator("dialog[open] form button").click();
   await expect(host.getByText("원본 저장")).toBeVisible({ timeout: 10000 });
+  await assertDownload(host, "원본 저장", "slides.pptx", Buffer.from("sample"));
+  await assertDownload(host, "PDF 저장", "slides.pdf", pdf);
   const projector = await browser.newPage({
     viewport: { width: 1440, height: 820 },
   });
@@ -145,6 +170,9 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
       c.getContext("2d")!.getImageData(2, 2, 1, 1).data[0] < 150
     );
   });
+  await expect(
+    projector.getByRole("button", { name: /PDF 저장|원본 저장/ }),
+  ).toHaveCount(0);
   await fit(projector);
   await projector.screenshot({
     path: "test-results/meeting.png",
@@ -155,6 +183,7 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   await guest.getByText("회의 입장").click();
   await expect(guest.locator("canvas")).toBeVisible();
   await expect(guest.getByText("원본 저장")).toHaveCount(0);
+  await assertDownload(guest, "PDF 저장", "slides.pdf", pdf);
   await guest.getByText("동기화 해제").click();
   await host.getByLabel("다음 쪽").click();
   await expect(host.getByText(/2 \/ 2 쪽/)).toBeVisible();
@@ -162,6 +191,15 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   await guest.getByText("발표 따라가기").click();
   await expect(guest.getByText(/2 \/ 2 쪽/)).toBeVisible();
   await fit(guest);
+  await guest.getByRole("button", { name: "PDF 저장" }).click();
+  await expect(guest.getByRole("link", { name: "기기에 저장" })).toBeVisible();
+  await host.getByRole("button", { name: "공개 범위", exact: true }).click();
+  const access = host.getByRole("dialog");
+  await access.getByRole("combobox", { name: "PDF" }).selectOption("관리자");
+  await access.getByRole("button", { name: "공개 범위" }).click();
+  await expect(guest.getByRole("link", { name: "기기에 저장" })).toHaveCount(0);
+  await expect(guest.getByRole("button", { name: "PDF 저장" })).toHaveCount(0);
+  await expect(guest.locator("canvas")).toHaveCount(0);
   await host.close();
   await guest.close();
 });

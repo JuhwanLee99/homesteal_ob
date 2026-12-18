@@ -124,7 +124,7 @@ export async function subscribe(cb: () => void) {
     () => cb(),
   );
 }
-async function previewFile(id: string, file?: File) {
+async function previewFile(id: string, file?: File, signal?: AbortSignal) {
   const user = (await cloud()).user.currentUser;
   if (!user || !preview) throw Error("다시 로그인해 주세요.");
   const url = new URL(
@@ -144,6 +144,7 @@ async function previewFile(id: string, file?: File) {
     body: file,
     cache: "no-store",
     redirect: "error",
+    signal,
   });
   if (!response.ok) throw Error("자료 접근 권한과 파일 형식을 확인해 주세요.");
   return response;
@@ -175,14 +176,15 @@ export async function upload(file: File, scope: string) {
   }
   return { id, name: file.name, scope };
 }
-export async function readFile(id: string) {
+export async function readFile(id: string, signal?: AbortSignal) {
   const p = { action: "download", id };
   const r = __PRACTICE__
     ? await practice(p)
     : preview
-      ? await previewFile(id)
+      ? await previewFile(id, undefined, signal)
       : await fetch((await call<{ url: string }>(p)).url, {
           cache: "no-store",
+          signal,
         });
   if (!r.ok) throw Error("자료를 불러올 수 없습니다.");
   return r.blob();

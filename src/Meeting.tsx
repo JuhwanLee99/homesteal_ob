@@ -1,0 +1,473 @@
+import { useEffect, useRef, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { ChevronLeft, ChevronRight, Monitor, FileText } from "lucide-react";
+import {
+  Action,
+  Fields,
+  Form,
+  Check,
+  MailFields,
+  Modal,
+  Empty,
+  Title,
+  dateLabel,
+  useApp,
+  type Room,
+} from "./ui";
+import { VoteCard, NewVote } from "./Voting";
+import { upload, saveFile, readFile } from "./api";
+import type { PDFDocumentProxy } from "pdfjs-dist";
+import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+async function loadPDF(blob: Blob) {
+  const lib = await import("pdfjs-dist");
+  lib.GlobalWorkerOptions.workerSrc = worker;
+  return lib.getDocument({ data: await blob.arrayBuffer() }).promise;
+}
+function Pdf({ id, page }: { id: string; page: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    [pdf, set] = useState<PDFDocumentProxy>(),
+    [error, say] = useState("");
+  useEffect(() => {
+    let off = false,
+      doc: PDFDocumentProxy | undefined;
+    readFile(id)
+      .then(loadPDF)
+      .then((result) => {
+        doc = result;
+        if (!off) set(result);
+        else void doc.loadingTask.destroy();
+      })
+      .catch(() =>
+        say("자료를 열 수 없습니다. 파일과 접근 권한을 확인해 주세요."),
+      );
+    return () => {
+      off = true;
+      void doc?.loadingTask.destroy();
+    };
+  }, [id]);
+  useEffect(() => {
+    if (!pdf) return;
+    let off = false,
+      cancel = () => {};
+    pdf
+      .getPage(page)
+      .then((p) => {
+        if (off || !canvas.current) return;
+        const c = canvas.current,
+          base = p.getViewport({ scale: 1 }),
+          viewport = p.getViewport({
+            scale: Math.min(1700 / base.width, 2200 / base.height),
+          });
+        c.width = viewport.width;
+        c.height = viewport.height;
+        const task = p.render({ canvas: c, viewport });
+        cancel = () => task.cancel();
+        return task.promise;
+      })
+      .catch(() => {
+        if (!off) say("페이지를 불러올 수 없습니다.");
+      });
+    return () => {
+      off = true;
+      cancel();
+    };
+  }, [page, pdf]);
+  return error ? (
+    <p role="alert">{error}</p>
+  ) : (
+    <>
+      {!pdf && <p>발표자료 여는 중…</p>}
+      <canvas
+        className="w-full"
+        ref={canvas}
+        aria-label={"회의자료 " + page + "쪽"}
+      />
+    </>
+  );
+}
+function AddMaterial({ g }: { g: Room }) {
+  const { run } = useApp(),
+    scopes = ["관리자", "정회원", "준회원"];
+  return (
+    <Modal label="자료 등록">
+      {(close) => (
+        <Form
+          submit="자료 등록"
+          onSave={async (p, f) => {
+            const original = f.get("original") as File,
+              pdf = f.get("pdf") as File;
+            const doc = await loadPDF(pdf).catch(() => {
+              throw Error("발표용 PDF를 확인해 주세요.");
+            });
+            const pages = doc.numPages;
+            await doc.loadingTask.destroy();
+            const data = {
+              action: "material",
+              id: g.id,
+              title: p.title,
+              pages,
+              pdf: await upload(pdf, String(p.pdfScope)),
+              ...(original.size
+                ? { original: await upload(original, String(p.originalScope)) }
+                : {}),
+            };
+            if (await run(data)) close();
+          }}
+        >
+          <label>
+            자료명
+            <input name="title" required />
+          </label>
+          <label>
+            발표용 PDF
+            <input type="file" name="pdf" required accept=".pdf" />
+          </label>
+          <Fields
+            label="PDF 공개 범위"
+            name="pdfScope"
+            options={scopes}
+            value="정회원"
+          />
+          <label>
+            원본 (선택)
+            <input type="file" name="original" accept=".ppt,.pptx,.doc,.docx" />
+          </label>
+          <Fields
+            label="원본 공개 범위"
+            name="originalScope"
+            options={scopes}
+          />
+          <p>
+            각 파일 최대 25MB · 미국 저장소를 사용합니다. 불필요한 개인정보를
+            가리고 등록해 주세요.
+          </p>
+        </Form>
+      )}
+    </Modal>
+  );
+}
+function Attendance({ g }: { g: Room }) {
+  const { data, run } = useApp();
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => tick(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, []);
+  const url = location.origin + "/#/meet/" + g.id + "/" + g.qr;
+  return (
+    <details className="card">
+      <summary>출석 관리 · {g.attendance.length}명 출석</summary>
+      <div className="stack mt-4">
+        {g.expires > now ? (
+          <>
+            <QRCodeSVG value={url} size={190} marginSize={3} />
+            <p>{new Date(g.expires).toLocaleTimeString("ko-KR")}까지 유효</p>
+          </>
+        ) : (
+          <p>QR 코드가 만료됐습니다.</p>
+        )}
+        <button
+          className="secondary"
+          onClick={() => run({ action: "refreshQr", id: g.id })}
+        >
+          출석 QR 갱신
+        </button>
+        {data.contacts
+          .filter((x) => g.all || x.full)
+          .map((x) => (
+            <div className="between" key={x.id}>
+              <span>
+                {x.name} · {x.full ? "정회원" : "준회원"}
+              </span>
+              <Action
+                label={g.attendance.includes(x.id) ? "출석 취소" : "직접 출석"}
+                command={{
+                  action: g.attendance.includes(x.id)
+                    ? "removeAttendance"
+                    : "attend",
+                  id: g.id,
+                  member: x.id,
+                }}
+              >
+                <p>{x.name} 회원의 출석을 변경할까요?</p>
+              </Action>
+            </div>
+          ))}
+      </div>
+    </details>
+  );
+}
+function Presentation({ g, screen }: { g: Room; screen: boolean }) {
+  const { can, run, notify } = useApp(),
+    host = can("회의") && !screen && !g.finished;
+  const [local, browse] = useState<{ file: string; page: number } | null>(null);
+  const id = local?.file || g.current,
+    page = local?.page || g.page,
+    selected = g.files.find(
+      (f) =>
+        f.id === id &&
+        f.pdf &&
+        (!screen ||
+          f.pdf.scope === "준회원" ||
+          (!g.all && f.pdf.scope === "정회원")),
+    );
+  const move = (file: string, n: number) => {
+    if (host && !local)
+      void run({ action: "present", id: g.id, file, page: n });
+    else browse({ file, page: n });
+  };
+  return (
+    <section className="card stack">
+      <div className="between">
+        <h2>{selected?.title || "회의자료"}</h2>
+        {!screen && g.files.length > 0 && (
+          <button
+            className="secondary"
+            onClick={() => browse(local ? null : { file: id, page })}
+          >
+            {local ? "발표 따라가기" : host ? "개인 열람" : "동기화 해제"}
+          </button>
+        )}
+      </div>
+      {selected?.pdf ? (
+        <>
+          <Pdf id={selected.pdf.id} key={selected.pdf.id} page={page} />
+          <div className="between">
+            {!screen && (
+              <button
+                className="secondary"
+                aria-label="이전 쪽"
+                disabled={page <= 1}
+                onClick={() => move(id, page - 1)}
+              >
+                <ChevronLeft size={18} />
+              </button>
+            )}
+            <b>
+              {page} / {selected.pages} 쪽{" "}
+              {local ? "· 자유 열람" : host ? "· 발표 제어" : ""}
+            </b>
+            {!screen && (
+              <button
+                className="secondary"
+                aria-label="다음 쪽"
+                disabled={page >= selected.pages}
+                onClick={() => move(id, page + 1)}
+              >
+                <ChevronRight size={18} />
+              </button>
+            )}
+          </div>
+        </>
+      ) : (
+        <Empty>
+          {screen
+            ? "회의 참석자 모두에게 공개된 발표자료만 표시됩니다."
+            : "현재 열람할 발표자료가 없습니다."}
+        </Empty>
+      )}
+      {!screen &&
+        g.files.map((f) => (
+          <div className="row" key={f.id}>
+            <b>{f.title}</b>
+            <div className="actions">
+              {f.pdf && (
+                <button className="link" onClick={() => move(f.id, 1)}>
+                  <FileText size={16} />
+                  {host && !local ? "발표" : "PDF 열기"}
+                </button>
+              )}
+              {f.original && (
+                <button
+                  className="link"
+                  onClick={() =>
+                    saveFile(f.original!).catch(() =>
+                      notify("파일을 열 수 없습니다."),
+                    )
+                  }
+                >
+                  원본 저장
+                </button>
+              )}
+              {host && f.pdf && (
+                <Action
+                  label="공개 범위"
+                  small
+                  command={{ action: "sharing", id: g.id, file: f.id }}
+                >
+                  <Fields
+                    name="pdfScope"
+                    label="PDF"
+                    options={["관리자", "정회원", "준회원"]}
+                    value={f.pdf.scope}
+                  />
+                  {f.original && (
+                    <Fields
+                      name="originalScope"
+                      label="원본"
+                      options={["관리자", "정회원", "준회원"]}
+                      value={f.original.scope}
+                    />
+                  )}
+                </Action>
+              )}
+            </div>
+          </div>
+        ))}
+      {host && <AddMaterial g={g} />}
+    </section>
+  );
+}
+function RoomPage({ g, screen }: { g: Room; screen: boolean }) {
+  const { data, can, route, run } = useApp(),
+    host = can("회의") && !screen;
+  const votes = data.ballots.filter((v) => v.meeting === g.id);
+  const current =
+    votes.find((v) => ["진행", "정지"].includes(v.status)) ||
+    votes.filter((v) => v.closed).sort((a, b) => b.closed - a.closed)[0];
+  const qr = route[2],
+    tried = useRef("");
+  useEffect(() => {
+    if (!screen && qr && tried.current !== qr) {
+      tried.current = qr;
+      void run({ action: "attend", id: g.id, qr }).then((ok) => {
+        if (ok) location.replace("#/meet/" + g.id);
+      });
+    }
+  }, [qr, g.id, screen, run]);
+  return (
+    <>
+      <Title
+        title={g.title}
+        kicker={g.open ? "LIVE MEETING" : g.finished ? "ARCHIVE" : "MEETING"}
+      >
+        {host && (
+          <a
+            href={"#/screen/" + g.id}
+            target="_blank"
+            rel="noreferrer"
+            className="button secondary"
+          >
+            <Monitor size={16} />
+            회의장 화면
+          </a>
+        )}
+      </Title>
+      {!screen && (
+        <div className="between">
+          <p>
+            {dateLabel(g.date)} · {g.place} ·{" "}
+            {g.attended
+              ? "출석 완료"
+              : g.open
+                ? "출석 전"
+                : g.finished
+                  ? "종료"
+                  : "준비 중"}
+          </p>
+          {host &&
+            !g.finished &&
+            (g.open ? (
+              <Action
+                label="회의 종료"
+                command={{ action: "finish", id: g.id }}
+              />
+            ) : (
+              <Action label="회의 시작" command={{ action: "start", id: g.id }}>
+                <MailFields />
+              </Action>
+            ))}
+        </div>
+      )}
+      {host && g.open && <Attendance g={g} />}
+      <div className="room" id="room">
+        <div>
+          <Presentation g={g} screen={screen} />
+        </div>
+        <div className="stack" id="ballot-panel">
+          <div className="between">
+            <h2>안건 목록</h2>
+            {!screen && can("투표") && !g.finished && <NewVote room={g} />}
+          </div>
+          {!votes.length && <Empty>등록된 안건이 없습니다.</Empty>}
+          {screen ? (
+            <>
+              {votes.map((v) => (
+                <p key={v.id}>
+                  {v.title} · {v.status}
+                </p>
+              ))}
+              {current && <VoteCard v={current} screen />}
+            </>
+          ) : (
+            [...votes]
+              .sort(
+                (a, b) =>
+                  Number(b.id === current?.id) - Number(a.id === current?.id),
+              )
+              .map((v) => <VoteCard key={v.id} v={v} />)
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
+export function Meetings({ screen = false }: { screen?: boolean }) {
+  const { data, can, route } = useApp(),
+    room = data.meetings.find((g) => g.id === route[1]);
+  if (route[1])
+    return room ? (
+      <RoomPage g={room} key={room.id + screen} screen={screen} />
+    ) : (
+      <Empty>회의가 없거나 접근할 수 없습니다.</Empty>
+    );
+  const events = data.articles.filter((a) => a.kind === "일정" && !a.cancelled);
+  return (
+    <>
+      <Title title="회의실" kicker="MEETINGS">
+        {can("회의") && (
+          <Action label="회의 만들기" primary command={{ action: "meeting" }}>
+            <label>
+              연결할 일정
+              <select name="event" required>
+                <option value="">일정 선택</option>
+                {events.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              재적 인원
+              <input
+                name="roster"
+                type="number"
+                min={1}
+                required
+                defaultValue={data.members.filter((x) => x.full).length}
+              />
+            </label>
+            <Check name="foundersOnly" label="창립총회 · 창립 회원만 표결" />
+            <Check name="all" label="준회원도 회의 열람 가능" />
+          </Action>
+        )}
+      </Title>
+      {!data.meetings.length && <Empty>준비된 회의가 없습니다.</Empty>}
+      {data.meetings.map((g) => (
+        <a key={g.id} className="card row" href={"#/meet/" + g.id}>
+          <div>
+            <small>
+              {g.open ? "진행 중" : g.finished ? "종료" : "준비 중"}
+            </small>
+            <h2>{g.title}</h2>
+            <p>
+              {dateLabel(g.date)} · {g.place}
+            </p>
+          </div>
+          <ChevronRight />
+        </a>
+      ))}
+    </>
+  );
+}

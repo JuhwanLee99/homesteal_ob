@@ -1,0 +1,168 @@
+import type { View } from "../functions/src/club";
+import type { Input, Asset } from "../functions/src/model";
+declare global {
+  const __PRACTICE__: boolean;
+}
+export const demo = __PRACTICE__;
+export const preview = import.meta.env.MODE === "preview";
+const config = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID,
+};
+export const ready = demo || Object.values(config).every(Boolean);
+let practiceId = "",
+  rev = -1;
+export const practiceUsers: Record<string, string> = __PRACTICE__
+  ? {
+      captain: "운영자 · 이감독",
+      batter: "정회원 · 김타자",
+      pitcher: "정회원 · 오투수",
+      rookie: "준회원 · 최신입",
+      newbie: "신규 가입",
+    }
+  : {};
+async function firebase() {
+  const [{ initializeApp }, auth, functions, db] = await Promise.all([
+    import("firebase/app"),
+    import("firebase/auth"),
+    import("firebase/functions"),
+    import("firebase/firestore"),
+  ]);
+  const app = initializeApp(config);
+  return {
+    auth,
+    user: auth.getAuth(app),
+    db,
+    store: db.getFirestore(app),
+    call: functions.httpsCallable<Input, unknown>(
+      functions.getFunctions(app, "asia-northeast3"),
+      preview ? "previewPortal" : "portal",
+    ),
+  };
+}
+let cached: ReturnType<typeof firebase>;
+const cloud = () => (cached ??= firebase());
+export async function watch(cb: (id: string) => void) {
+  if (__PRACTICE__) {
+    practiceId = sessionStorage.getItem("practice") || "";
+    cb(practiceId);
+    return () => {};
+  }
+  if (!ready) {
+    cb("");
+    return () => {};
+  }
+  const f = await cloud();
+  return f.auth.onAuthStateChanged(f.user, (u) => cb(u?.uid || ""));
+}
+export async function signIn(stay: boolean, id: string) {
+  if (__PRACTICE__) {
+    sessionStorage.setItem("practice", id);
+    location.reload();
+    return;
+  }
+  if (!ready)
+    throw Error(
+      "Google 로그인 설정이 준비되지 않았습니다. 관리자에게 문의해 주세요.",
+    );
+  const f = await cloud();
+  await f.auth.setPersistence(
+    f.user,
+    stay ? f.auth.browserLocalPersistence : f.auth.browserSessionPersistence,
+  );
+  const provider = new f.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  await f.auth.signInWithPopup(f.user, provider);
+}
+export async function signOut() {
+  if (__PRACTICE__) {
+    sessionStorage.removeItem("practice");
+    location.replace("/");
+    location.reload();
+    return;
+  }
+  const f = await cloud();
+  await f.auth.signOut(f.user);
+  location.replace("/");
+}
+async function practice(p: Input, file?: File) {
+  const r = await fetch("/_practice", {
+    method: "POST",
+    headers: {
+      "x-practice": "yes",
+      "x-user": practiceId,
+      ...(file ? { "x-file": encodeURIComponent(file.name) } : {}),
+    },
+    body: file || JSON.stringify(p),
+  });
+  if (!r.ok) throw Error((await r.json()).error);
+  return r;
+}
+async function call<T>(p: Input) {
+  return (await (await cloud()).call(p)).data as T;
+}
+export async function request(p: Input, poll = false): Promise<View | null> {
+  if (__PRACTICE__) {
+    const r = await (await practice(poll ? { ...p, revision: rev } : p)).json();
+    if (r.revision < rev) return null;
+    rev = r.revision;
+    return r.data || null;
+  }
+  return call<View>(p);
+}
+export async function subscribe(cb: () => void) {
+  if (__PRACTICE__) {
+    const tid = setInterval(cb, 1100);
+    return () => clearInterval(tid);
+  }
+  const f = await cloud();
+  return f.db.onSnapshot(
+    f.db.doc(f.store, preview ? "preview/club/sync/revision" : "sync/revision"),
+    () => cb(),
+    () => cb(),
+  );
+}
+export async function upload(file: File, scope: string) {
+  if (!file.size || file.size > 25 * 1024 * 1024)
+    throw Error("파일은 25MB까지 등록할 수 있습니다.");
+  let id;
+  if (__PRACTICE__) id = (await (await practice({}, file)).json()).id;
+  else {
+    const ticket = await call<{ url: string; id: string }>({
+      action: "prepare",
+      name: file.name,
+      size: file.size,
+    });
+    id = ticket.id;
+    const r = await fetch(ticket.url, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "x-goog-if-generation-match": "0",
+        "x-goog-content-length-range": "1," + file.size,
+      },
+      body: file,
+    });
+    if (!r.ok) throw Error("업로드에 실패했습니다. 다시 시도해 주세요.");
+    await call({ action: "uploaded", id });
+  }
+  return { id, name: file.name, scope };
+}
+export async function readFile(id: string) {
+  const p = { action: "download", id };
+  const r = __PRACTICE__
+    ? await practice(p)
+    : await fetch((await call<{ url: string }>(p)).url, { cache: "no-store" });
+  if (!r.ok) throw Error("자료를 불러올 수 없습니다.");
+  return r.blob();
+}
+export async function saveFile(a: Asset) {
+  const url = URL.createObjectURL(await readFile(a.id)),
+    el = document.createElement("a");
+  el.href = url;
+  el.download = a.name;
+  el.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

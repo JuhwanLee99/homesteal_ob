@@ -1,0 +1,200 @@
+import { test, expect, type Page } from "@playwright/test";
+async function enter(page: Page, id: string) {
+  await page.goto("/");
+  await page.getByLabel("로컬 체험 계정").selectOption(id);
+  await page.getByRole("button", { name: "연습 환경 입장" }).click();
+}
+async function fit(p: Page) {
+  await p.evaluate(() => document.fonts.ready);
+  expect(
+    await p.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBeLessThanOrEqual(1);
+}
+test("첫 화면, 원본 로고와 반응형", async ({ page }) => {
+  await page.route("**/*", (route) =>
+    new URL(route.request().url()).hostname === "127.0.0.1"
+      ? route.continue()
+      : route.abort(),
+  );
+  await page.goto("http://127.0.0.1:5196");
+  await expect(page.getByText("Google로 로그인")).toBeVisible();
+  await expect(page.getByText("연습 환경 입장")).toHaveCount(0);
+  await expect(page.locator("img")).toHaveJSProperty("naturalWidth", 1080);
+  await expect(page.locator("input[type=checkbox]")).toBeChecked();
+  await page.getByText("이 기기에서 로그인 유지").click();
+  await expect(page.locator("input[type=checkbox]")).not.toBeChecked();
+  await page.getByText("이 기기에서 로그인 유지").click();
+  for (const width of [1440, 768, 390, 360]) {
+    await page.setViewportSize({ width, height: width > 800 ? 900 : 844 });
+    await fit(page);
+    await page.screenshot({
+      path: "test-results/login-" + width + ".png",
+      fullPage: true,
+    });
+  }
+});
+test("모바일 정회원의 투표와 PC 실시간 집계", async ({ browser }) => {
+  const host = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  const member = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  await enter(host, "captain");
+  await expect(host.getByText("이감독님, 반갑습니다.")).toBeVisible();
+  await fit(host);
+  await host.screenshot({ path: "test-results/home.png" });
+  await host.getByText("회의 입장").click();
+  await expect(host.getByText("5 / 8명 참여")).toBeVisible();
+  await enter(member, "batter");
+  await member.getByText("회의 입장").click();
+  await expect(member.getByText("5 / 8명 참여")).toBeVisible();
+  await fit(member);
+
+  member.on("dialog", async (d) => d.accept());
+  await member.getByText("찬성", { exact: true }).click();
+  await member.screenshot({
+    path: "test-results/meeting-mobile.png",
+    fullPage: true,
+  });
+  await member.getByRole("button", { name: "투표 제출" }).click();
+  await expect(member.getByText(/정상 접수됐습니다/)).toBeVisible();
+  await expect(host.getByText("6 / 8명 참여")).toBeVisible();
+  await host.getByRole("button", { name: "마감", exact: true }).click();
+  await host
+    .locator("dialog[open] button[type=submit],dialog[open] form button")
+    .last()
+    .click();
+  await expect(member.getByText(/부결/)).toBeVisible();
+  await host.close();
+  await member.close();
+});
+test("준회원 직접 접근 거부와 회원가입", async ({ browser }) => {
+  const p = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  await enter(p, "rookie");
+  await expect(p.getByText("최신입님, 반갑습니다.")).toBeVisible();
+  await p.goto("/#/people");
+  await expect(p.getByText("정회원만 열람할 수 있습니다.")).toBeVisible();
+  await p.goto("/#/schedule");
+  await expect(p.getByText("회의실 열기")).toBeVisible();
+  await fit(p);
+  const n = await browser.newPage();
+  await enter(n, "newbie");
+  await n.getByLabel("실명").fill("홈런왕");
+  await n.getByLabel("입학 연도").fill("2015");
+  await n.getByLabel("학과").fill("공학부");
+  await n.getByLabel("회칙안을 확인했습니다.").check();
+  await n.getByText("가입 완료").click();
+  await expect(n.getByText("홈런왕님, 반갑습니다.")).toBeVisible();
+  await p.close();
+  await n.close();
+});
+test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser }) => {
+  const host = await browser.newPage(),
+    guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const sample = await browser.newPage();
+  await sample.setContent(`<style>
+   @page{size:1280px 720px;margin:0}
+   body{margin:0;background:#681a31;color:#fbefdc;font-family:'Apple SD Gothic Neo',sans-serif}
+   section{height:720px;box-sizing:border-box;padding:83px 98px;border-bottom:18px solid #e9b556;position:relative;overflow:hidden}
+   i{font-style:normal;font-size:28px;letter-spacing:4px;color:#ffce72}
+   h1{font-size:85px;letter-spacing:-4px;margin:104px 0 30px}
+   p{font-size:37px;margin:0;line-height:1.6}
+   b{position:absolute;bottom:70px;font-size:23px;letter-spacing:4px}
+   aside{position:absolute;border:3px solid #efbf6d;width:430px;height:430px;transform:rotate(45deg);right:-120px;top:147px;opacity:.58;box-shadow:0 0 0 42px #681a31,0 0 0 44px #efbf6d}
+   </style>
+   <section><i>01 &nbsp; / &nbsp; 모의 총회</i><h1>회칙 제정의 건</h1><p>회칙안의 주요 내용을 함께 확인한 뒤<br>회원별로 한 표를 행사합니다.</p><aside></aside><b>HOMESTEAL &nbsp; · &nbsp; BASEBALL CLUB</b></section>
+   <section><i>02 &nbsp; / &nbsp; 모의 총회</i><h1>표결 절차</h1><p>선택 후 투표 제출을 눌러 주세요.</p></section>`);
+  const pdf = await sample.pdf({
+    preferCSSPageSize: true,
+    printBackground: true,
+  });
+  await sample.close();
+  await enter(host, "captain");
+  await host.getByText("회의 입장").click();
+  await host.getByText("자료 등록").click();
+  await host.getByLabel("자료명").fill("발표 연습");
+  await host.locator('input[name="pdf"]').setInputFiles({
+    name: "slides.pdf",
+    mimeType: "application/pdf",
+    buffer: pdf,
+  });
+  await host.locator('input[name="original"]').setInputFiles({
+    name: "slides.pptx",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("sample"),
+  });
+  await host.locator('select[name="pdfScope"]').selectOption("준회원");
+  await host.locator("dialog[open] form button").click();
+  await expect(host.getByText("원본 저장")).toBeVisible({ timeout: 10000 });
+  const projector = await browser.newPage({
+    viewport: { width: 1440, height: 820 },
+  });
+  await enter(projector, "captain");
+  await projector.getByText("회의 입장").click();
+  await projector.goto(projector.url().replace("#/meet/", "#/screen/"));
+  await expect(projector.locator("canvas")).toBeVisible();
+  await projector.waitForFunction(() => {
+    const c = document.querySelector("canvas");
+    return (
+      c &&
+      c.width > 1000 &&
+      c.getContext("2d")!.getImageData(2, 2, 1, 1).data[0] > 75 &&
+      c.getContext("2d")!.getImageData(2, 2, 1, 1).data[0] < 150
+    );
+  });
+  await fit(projector);
+  await projector.screenshot({
+    path: "test-results/meeting.png",
+    fullPage: true,
+  });
+  await projector.close();
+  await enter(guest, "rookie");
+  await guest.getByText("회의 입장").click();
+  await expect(guest.locator("canvas")).toBeVisible();
+  await expect(guest.getByText("원본 저장")).toHaveCount(0);
+  await guest.getByText("동기화 해제").click();
+  await host.getByLabel("다음 쪽").click();
+  await expect(host.getByText(/2 \/ 2 쪽/)).toBeVisible();
+  await expect(guest.getByText(/1 \/ 2 쪽/)).toBeVisible();
+  await guest.getByText("발표 따라가기").click();
+  await expect(guest.getByText(/2 \/ 2 쪽/)).toBeVisible();
+  await fit(guest);
+  await host.close();
+  await guest.close();
+});
+test("관리자의 모바일 화면과 명단·회비 처리", async ({ browser }) => {
+  const host = await browser.newPage({ viewport: { width: 360, height: 800 } }),
+    p = await browser.newPage();
+  await enter(host, "captain");
+  await expect(host.getByText("이감독님, 반갑습니다.")).toBeVisible();
+  for (const key of [
+    "people",
+    "notice",
+    "schedule",
+    "vote",
+    "meet",
+    "rules",
+    "board",
+    "fees",
+    "account",
+  ]) {
+    await host.goto("/#/" + key);
+    await expect(host.locator("main h1").first()).toBeVisible();
+    await fit(host);
+  }
+  await enter(p, "batter");
+  await expect(p.getByText("김타자님, 반갑습니다.")).toBeVisible();
+  await p.goto("/#/fees");
+  await p.getByText("입금 확인 요청").click();
+  await p.getByLabel("입금자와 입금 시각").fill("모의 이체 12시");
+  await p.locator("dialog[open] form button").click();
+  await host.goto("/#/fees");
+  await host.getByText("납부 승인").click();
+  await host.locator("dialog[open] form button").click();
+  await expect(p.getByText("나의 납부액 30,000원")).toBeVisible();
+  await host.close();
+  await p.close();
+});

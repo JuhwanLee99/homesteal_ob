@@ -118,6 +118,8 @@ export async function commit(
       tx.set(db.collection(prefix + "subscribers").doc(actor.uid), {
         enabled: true,
       });
+    if (p.action === "requestWithdrawal")
+      tx.delete(db.collection(prefix + "subscribers").doc(actor.uid));
     tx.set(db.doc(prefix + "sync/revision"), { revision: uid() });
     return view(c, actor);
   });

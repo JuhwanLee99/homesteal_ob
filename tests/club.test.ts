@@ -6,6 +6,141 @@ import { allowedMail, assess, uid } from "../functions/src/model";
 const admin = actor("captain"),
   player = actor("batter"),
   rookie = actor("rookie");
+test("본인 요청 직후 명단·파일·동의·재가입·메일·운영 권한을 모두 차단한다", () => {
+  const c = fixture(),
+    id = player.uid;
+  const request = { action: "requestWithdrawal", confirm: true, id };
+  assert.throws(() => apply(c, admin, { ...request, id: admin.uid }));
+  assert.throws(() => apply(c, rookie, request));
+  assert.throws(() => apply(c, player, { ...request, confirm: false }));
+  apply(c, admin, { action: "roles", id, roles: ["회의", "회원"] });
+  const pdf = { id: uid(), name: "자료.pdf", scope: "준회원" };
+  apply(c, admin, {
+    action: "material",
+    id: c.meetings[0].id,
+    title: "자료",
+    pdf,
+    pages: 1,
+  });
+  assert.equal(fileAccess(c, player, pdf.id), pdf.id);
+  apply(c, admin, {
+    action: "article",
+    kind: "공지",
+    title: "점검",
+    body: "가상 알림",
+    important: true,
+  });
+  const message = c.mail.find((x) => x.uid === id)!;
+  assert(allowedMail(c, message));
+  apply(c, player, request, 1234);
+  assert(!allowedMail(c, message));
+  const result = view(c, player);
+  assert(
+    !result.me &&
+      !result.active &&
+      !result.rule &&
+      result.withdrawalAt === 1234,
+  );
+  for (const rows of [
+    result.meetings,
+    result.articles,
+    result.ledger,
+    result.members,
+    result.rules,
+    result.ballots,
+    result.fees,
+    result.contacts,
+    result.withdrawals,
+    result.history,
+  ])
+    assert.equal(rows.length, 0);
+  assert.throws(() => fileAccess(c, player, pdf.id));
+  assert.throws(() => validateUpload(c, player, "자료.pdf", 1024));
+  for (const action of [
+    "consent",
+    "profile",
+    "register",
+    "approve",
+    "requestWithdrawal",
+    "cast",
+    "attend",
+  ])
+    assert.throws(() =>
+      apply(c, player, {
+        action,
+        id,
+        confirm: true,
+        version: "draft",
+        agree: true,
+      }),
+    );
+  assert.throws(() => apply(c, admin, { action: "approve", id }));
+  assert(!view(c, admin).contacts.some((x) => x.id === id));
+  assert.equal(view(c, admin).withdrawals.length, 1);
+  assert(!view(c, actor("pitcher")).members.some((x) => x.id === id));
+  assert.equal(view(c, actor("pitcher")).withdrawals.length, 0);
+});
+test("최종 처리는 투표 마감과 정산 후 한 번만 반영하고 재가입 시 과거 권한과 표를 연결하지 않는다", () => {
+  const c = fixture(),
+    id = player.uid;
+  apply(c, admin, {
+    action: "newVote",
+    kind: "일반 안건",
+    title: "모의",
+    reveal: "마감 후",
+    electorate: "정회원",
+    named: true,
+  });
+  const v = c.ballots.at(-1)!;
+  apply(c, player, { action: "cast", id: v.id, index: 0 });
+  const original = view(c, admin).ballots.at(-1)!.possible;
+  apply(c, player, { action: "requestWithdrawal", confirm: true, id }, 5678);
+  const done = {
+    action: "finishWithdrawal",
+    id,
+    requested: 5678,
+    confirm: true,
+  };
+  assert.equal(view(c, admin).ballots.at(-1)!.possible, original);
+  assert.throws(() => apply(c, admin, done), /투표/);
+  apply(c, admin, { action: "close", id: v.id });
+  assert.throws(() => apply(c, admin, done), /회비/);
+  const fee = c.fees.find((x) => x.member === id)!;
+  apply(c, admin, { action: "request", id: fee.id, memo: "입금 자료" });
+  assert.throws(() => apply(c, admin, done), /회비/);
+  apply(c, admin, { action: "paid", id: fee.id });
+  assert.throws(() => apply(c, actor("pitcher"), done));
+  assert.throws(() => apply(c, admin, { ...done, requested: 2222 }));
+  assert.throws(() => apply(c, admin, { ...done, confirm: false }));
+  apply(c, admin, done);
+  assert.throws(() => apply(c, admin, done));
+  assert(!JSON.stringify(c).includes('"batter"'));
+  assert.equal(fee.memo, "");
+  assert.equal(c.ledger.filter((x) => x.fee === fee.id).length, 1);
+  assert.equal(
+    view(c, admin).ballots.at(-1)?.result?.names[0].name,
+    "탈퇴 회원",
+  );
+  apply(c, player, {
+    action: "register",
+    name: "새회원",
+    year: "2020",
+    major: "공학부",
+    status: "졸업",
+    part: "선수",
+    agree: true,
+    version: "draft",
+  });
+  const back = view(c, player);
+  assert(
+    !back.me?.full &&
+      !back.me?.founder &&
+      !back.withdrawalAt &&
+      !back.me?.roles.length,
+  );
+  assert(!v.joined.includes(id));
+  assert.equal(v.counts[0], 1);
+});
 test("준회원·비회원이 명단, 회비와 게시판에 접근하거나 승급할 수 없다", () => {
   const c = fixture();
   for (const a of [rookie, actor("newbie")]) {

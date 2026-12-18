@@ -23,6 +23,8 @@ import { Board, Members, Join, Rules, Account } from "./Community";
 import { Voting } from "./Voting";
 import { Meetings } from "./Meeting";
 import { Fees } from "./Finance";
+import { PolicyPage, PolicyLinks } from "./Policies";
+import { Suspended } from "./Withdrawal";
 import { type View, Ctx, useApp, dateLabel, Empty, MemberBadges } from "./ui";
 import { preview, watch, request, subscribe, signOut, demo } from "./api";
 import type { Input } from "../functions/src/model";
@@ -233,6 +235,7 @@ function Layout() {
             ))}
         </nav>
         <div className="mt-auto">
+          <PolicyLinks />
           <div className="row">
             <a href="#/account" className="min-w-0 flex-1">
               <b>{m.name}</b>
@@ -367,6 +370,8 @@ function App() {
       return () => clearTimeout(timer);
     }
   }, [error]);
+  if (route[0] === "privacy" || route[0] === "conduct")
+    return <PolicyPage isPrivacy={route[0] === "privacy"} />;
   if (id === "") return <Login />;
   if (!data)
     return (
@@ -402,7 +407,7 @@ function App() {
           {error}
         </div>
       )}
-      {data.active ? <Layout /> : <Join />}
+      {data.withdrawalAt ? <Suspended /> : data.active ? <Layout /> : <Join />}
     </Ctx.Provider>
   );
 }

@@ -181,6 +181,58 @@ try {
     );
   }
   assert.equal((await send("guest", storedId, live, clubFiles)).code, 403);
+  const draft = await invoke(actor.uid, {
+    action: "rule",
+    title: "가안",
+    body: "가입 확인",
+    draft: true,
+  });
+  const idMember = "leaving-member";
+  const entry = {
+    action: "register",
+    agree: true,
+    version: draft.rule.id,
+    name: "탈퇴 시험",
+    year: "2019",
+    major: "공학",
+    part: "선수",
+    status: "졸업",
+  };
+  await invoke(idMember, entry);
+  await invoke(actor.uid, { action: "approve", id: idMember });
+  await invoke(actor.uid, { action: "roles", id: idMember, roles: ["회의"] });
+  assert.equal((await send(idMember, storedId, live, clubFiles)).code, 200);
+  const subscriber = db.doc("subscribers/" + idMember);
+  assert((await subscriber.get()).exists);
+  const leave = () =>
+    invoke(idMember, {
+      action: "requestWithdrawal",
+      confirm: true,
+      id: idMember,
+    });
+  const countSuccess = (results) =>
+    results.filter((x) => x.status === "fulfilled").length;
+  assert.equal(countSuccess(await Promise.allSettled([leave(), leave()])), 1);
+  assert(!(await subscriber.get()).exists);
+  const blocked = await invoke(idMember, { action: "read" });
+  assert(blocked.withdrawalAt && !blocked.active && !blocked.me);
+  await assert.rejects(invoke(idMember, entry));
+  assert.equal((await send(idMember, storedId, live, clubFiles)).code, 403);
+  assert.equal((await send(idMember, "", live, clubFiles)).code, 403);
+  const finish = () =>
+    invoke(actor.uid, {
+      action: "finishWithdrawal",
+      confirm: true,
+      id: idMember,
+      requested: blocked.withdrawalAt,
+    });
+  assert.equal(countSuccess(await Promise.allSettled([finish(), finish()])), 1);
+  const again = await invoke(idMember, entry);
+  assert(again.active && !again.me.full && !again.me.roles.length);
+  assert((await subscriber.get()).exists);
+  console.log(
+    "OK: concurrent withdrawal, file denial, subscription revocation and rejoin",
+  );
   process.env.CLUB_PREVIEW_END = new Date(0).toISOString();
   assert.equal((await send(actor.uid, id)).code, 403);
   console.log(

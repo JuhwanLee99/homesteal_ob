@@ -35,6 +35,16 @@ test("첫 화면, 원본 로고와 반응형", async ({ page }) => {
       fullPage: true,
     });
   }
+  for (const name of ["개인정보 처리방침", "이용수칙"]) {
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name, exact: true }),
+    ).toBeVisible();
+    await expect(page.locator("main")).not.toContainText(/서울|미국/);
+    await fit(page);
+    await page.getByText("홈스틸 OB로 돌아가기").click();
+    await expect(page.getByText("Google로 로그인")).toBeVisible();
+  }
 });
 test("모바일 정회원의 투표와 PC 실시간 집계", async ({ browser }) => {
   const host = await browser.newPage({
@@ -71,6 +81,49 @@ test("모바일 정회원의 투표와 PC 실시간 집계", async ({ browser })
   await expect(member.getByText(/부결/)).toBeVisible();
   await host.close();
   await member.close();
+});
+
+test("준회원 탈퇴 즉시 접근 중지와 회원 담당자의 최종 처리", async ({
+  browser,
+}) => {
+  const host = await browser.newPage(),
+    leaving = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  await enter(host, "captain");
+  await expect(host.getByText("이감독님, 반갑습니다.")).toBeVisible();
+  await host.goto("/#/account");
+  await expect(host.getByText(/최고운영자는 운영 권한/)).toBeVisible();
+  await expect(host.getByRole("button", { name: "탈퇴 요청" })).toHaveCount(0);
+  await enter(leaving, "newbie");
+  await leaving.getByLabel("실명").fill("홈런왕");
+  await leaving.getByLabel("입학 연도").fill("2018");
+  await leaving.getByLabel("학과").fill("공학부");
+  await leaving.getByLabel("회칙안을 확인했습니다.").check();
+  await leaving.getByText("가입 완료").click();
+  await expect(leaving.getByText("홈런왕님, 반갑습니다.")).toBeVisible();
+  await leaving.goto("/#/account");
+  await leaving.getByRole("button", { name: "탈퇴 요청" }).click();
+  const modal = leaving.getByRole("dialog");
+  await modal.getByRole("checkbox").check();
+  await modal.getByRole("button", { name: "탈퇴 요청" }).click();
+  await expect(
+    leaving.getByRole("heading", { name: "탈퇴 처리 중" }),
+  ).toBeVisible();
+  await leaving.goto("/#/meet");
+  await leaving.reload();
+  await expect(leaving.getByText("처리 상태 확인")).toBeVisible();
+  await expect(leaving.locator("aside")).toHaveCount(0);
+  await fit(leaving);
+  await host.goto("/#/people");
+  await expect(host.getByText("탈퇴 요청 · 1건")).toBeVisible();
+  await host.getByRole("button", { name: "탈퇴 완료" }).click();
+  const confirm = host.getByRole("dialog");
+  await confirm.getByRole("checkbox").check();
+  await confirm.getByRole("button", { name: "탈퇴 완료" }).click();
+  await expect(host.getByText("탈퇴 요청 · 1건")).toHaveCount(0);
+  await leaving.getByText("처리 상태 확인").click();
+  await expect(leaving.getByText("가입 완료")).toBeVisible();
+  await leaving.close();
+  await host.close();
 });
 test("준회원 직접 접근 거부와 회원가입", async ({ browser }) => {
   const p = await browser.newPage({ viewport: { width: 360, height: 800 } });

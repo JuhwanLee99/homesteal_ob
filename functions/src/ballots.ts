@@ -14,6 +14,13 @@ import {
   enqueue,
   assess,
 } from "./model.js";
+// A member who stops using the site after voting still counts in this round.
+function electorateSize(c: Club, v: Ballot, g?: Club["meetings"][number]) {
+  const ids = new Set(v.joined);
+  for (const member of c.members)
+    if (eligible(member, v, g)) ids.add(member.id);
+  return ids.size;
+}
 const votingOptions = (v: unknown) => {
   ensure(
     Array.isArray(v) && v.length >= 2 && v.length <= 25,
@@ -82,7 +89,7 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
   }
   const v = find(c.ballots, p.id),
     g = v.meeting ? find(c.meetings, v.meeting) : undefined;
-  const count = () => c.members.filter((x) => eligible(x, v, g)).length;
+  const count = () => electorateSize(c, v, g);
   if (action === "configureVote") {
     ensure(
       manage && g && !g.finished && v.status === "준비",
@@ -212,16 +219,17 @@ export function voteView(c: Club, m: Member, v: Ballot) {
       allowed,
       joined,
       total,
-      possible: closed
-        ? v.eligibleAtClose
-        : c.members.filter((x) => eligible(x, v, g)).length,
+      possible: closed ? v.eligibleAtClose : electorateSize(c, v, g),
       result: reveal
         ? {
             counts,
             ...assess(v),
             names: names
               ? choices.map((x) => ({
-                  name: find(c.members, x.uid).name,
+                  name:
+                    c.members.find(
+                      (member) => member.id === x.uid && !member.withdrawalAt,
+                    )?.name ?? "탈퇴 회원",
                   index: x.index,
                 }))
               : [],

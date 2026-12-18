@@ -343,6 +343,40 @@ summary + p {
   margin: 5vh auto;
   padding: 16px;
 }
+.policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  font-size: 0.87rem;
+  color: var(--wine);
+}
+.policy-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.policy-links a:hover {
+  text-decoration: underline;
+}
+.policy-page {
+  max-width: 790px;
+  margin: auto;
+  padding: clamp(16px, 5vw, 56px) 18px;
+}
+.policy-page > a {
+  align-self: flex-start;
+}
+.policy-page article {
+  gap: 26px;
+}
+.policy-page h2 {
+  margin-bottom: 6px;
+}
+.policy-page p {
+  line-height: 1.85;
+  color: #57494e;
+}
 .gate {
   min-height: 100dvh;
   display: grid;

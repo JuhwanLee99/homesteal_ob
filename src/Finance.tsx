@@ -128,7 +128,10 @@ export function Fees() {
               <div>
                 <h3>
                   {finance &&
-                    d.members.find((m) => m.id === x.member)?.name + " · "}
+                    (x.settlingFor
+                      ? x.settlingFor + " (탈퇴 정산)"
+                      : (d.members.find((m) => m.id === x.member)?.name ??
+                        "탈퇴 회원")) + " · "}
                   {x.title}
                 </h3>
                 <p>
@@ -164,14 +167,26 @@ export function Fees() {
                     </Action>
                   </>
                 )}
-                {finance && d.mailEnabled && x.state === "미납" && (
-                  <Action small label="미납 안내" command={cmd("remind")}>
-                    <p>
-                      미납 회원에게 이메일을 보낼까요? 같은 날에는 한 번만
-                      발송됩니다.
-                    </p>
+                {finance && x.settlingFor && x.state === "미납" && (
+                  <Action label="정산 입금 접수" command={cmd("request")}>
+                    <label>
+                      확인한 입금자와 입금 시각
+                      <input name="memo" required maxLength={100} />
+                    </label>
+                    <p>입금을 접수한 뒤 납부 승인으로 장부에 반영해 주세요.</p>
                   </Action>
                 )}
+                {finance &&
+                  !x.settlingFor &&
+                  d.mailEnabled &&
+                  x.state === "미납" && (
+                    <Action small label="미납 안내" command={cmd("remind")}>
+                      <p>
+                        미납 회원에게 이메일을 보낼까요? 같은 날에는 한 번만
+                        발송됩니다.
+                      </p>
+                    </Action>
+                  )}
                 {finance && ["미납", "확인 대기"].includes(x.state) && (
                   <Action small label="면제" command={cmd("exempt")}>
                     <label>

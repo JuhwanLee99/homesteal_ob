@@ -20,6 +20,7 @@ import {
   enqueue,
 } from "./model.js";
 import { voteCommand, voteView } from "./ballots.js";
+import { finishWithdrawal, withdrawalBlocker } from "./withdrawal.js";
 function asset(x: unknown, receipt = false): Asset {
   ensure(!!x && typeof x === "object");
   const a = x as Input,
@@ -37,7 +38,7 @@ function asset(x: unknown, receipt = false): Asset {
 }
 function admin(c: Club, a: Actor) {
   const m = c.members.find((x) => x.id === a.uid);
-  if (m && a.root) {
+  if (m && a.root && !m.withdrawalAt) {
     m.full = true;
     m.roles = [...roles];
   }
@@ -82,6 +83,20 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     return;
   }
   ensure(m);
+  ensure(!m.withdrawalAt, "탈퇴 요청이 접수되어 이용이 중지됐습니다.");
+  if (action === "requestWithdrawal") {
+    ensure(!a.root, "다른 회원에게 최고운영자 권한을 이전한 뒤 요청해 주세요.");
+    ensure(
+      p.confirm === true && p.id === m.id,
+      "본인의 탈퇴 요청을 확인해 주세요.",
+    );
+    m.withdrawalAt = time;
+    m.showPhone = m.showEmail = false;
+    m.roles = [];
+    m.full = m.founder = false;
+    audit(m.id);
+    return;
+  }
   if (action === "consent") {
     ensure(rule && rule.id === p.version);
     if (!m.consents.some((x) => x.version === rule.id))
@@ -98,6 +113,12 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     m.phone = str(p.phone ?? "", 24, true);
     return;
   }
+  if (action === "finishWithdrawal") {
+    ensure(can(m, "회원") && m.id !== p.id);
+    const archived = finishWithdrawal(c, find(c.members, p.id), p);
+    audit(archived);
+    return;
+  }
   if (
     action === "approve" ||
     action === "reject" ||
@@ -106,6 +127,7 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     action === "roles"
   ) {
     const t = find(c.members, p.id);
+    ensure(!t.withdrawalAt, "탈퇴 처리 중인 회원입니다.");
     if (action === "roles") {
       ensure(a.root && t.id !== a.uid && t.full && Array.isArray(p.roles));
       t.roles = p.roles.map((r) => one(r, roles));
@@ -343,7 +365,7 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
       amount = num(p.amount, 1, 1000000000);
     for (const member of new Set(p.members)) {
       const t = find(c.members, member);
-      ensure(t.full);
+      ensure(t.full && !t.withdrawalAt);
       ensure(
         !c.fees.some(
           (f) =>
@@ -373,7 +395,10 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     const f = find(c.fees, p.id);
     ensure(f.state !== "납부" && f.state !== "면제", "처리가 끝난 회비입니다.");
     if (action === "request") {
-      ensure(m.full && m.id === f.member && f.state === "미납");
+      const settling =
+        can(m, "회계") &&
+        c.members.some((t) => t.id === f.member && t.withdrawalAt);
+      ensure(m.full && (m.id === f.member || settling) && f.state === "미납");
       f.memo = str(p.memo, 100);
       f.state = "확인 대기";
       f.reason = "";
@@ -430,7 +455,9 @@ export function view(c: Club, a: Actor) {
   const m = admin(c, a),
     rule = c.rules.at(-1);
   const active =
-    m && (!rule || rule.draft || m.consents.some((x) => x.version === rule.id))
+    m &&
+    !m.withdrawalAt &&
+    (!rule || rule.draft || m.consents.some((x) => x.version === rule.id))
       ? m
       : undefined;
   const staff = can(active, "회원"),
@@ -439,7 +466,7 @@ export function view(c: Club, a: Actor) {
   const full = !!active?.full;
   const members = active
     ? c.members
-        .filter((x) => staff || (full && x.full))
+        .filter((x) => !x.withdrawalAt && (staff || (full && x.full)))
         .map((x) => ({
           id: x.id,
           name: x.name,
@@ -493,13 +520,27 @@ export function view(c: Club, a: Actor) {
     : [];
   const contacts =
     active && (["공지", "회의", "투표"] as Role[]).some((r) => can(active, r))
-      ? c.members.map(({ id, name, full }) => ({ id, name, full }))
+      ? c.members
+          .filter((x) => !x.withdrawalAt)
+          .map(({ id, name, full }) => ({ id, name, full }))
       : [];
   return {
-    me: m || null,
+    me: m?.withdrawalAt ? null : m || null,
+    withdrawalAt: m?.withdrawalAt ?? null,
+    withdrawals: staff
+      ? c.members
+          .filter((x) => x.withdrawalAt)
+          .map((x) => ({
+            id: x.id,
+            name: x.name,
+            year: x.year,
+            requested: x.withdrawalAt!,
+            blocker: withdrawalBlocker(c, x.id),
+          }))
+      : [],
     email: a.email,
     root: !!a.root,
-    rule: rule || null,
+    rule: m?.withdrawalAt ? null : rule || null,
     active: !!active,
     rules: active ? c.rules : [],
     members,
@@ -507,7 +548,18 @@ export function view(c: Club, a: Actor) {
     meetings,
     articles: active ? c.articles.filter((x) => full || x.all) : [],
     ballots: active ? c.ballots.flatMap((v) => voteView(c, active, v)) : [],
-    fees: active && full ? c.fees.filter((f) => fin || f.member === m?.id) : [],
+    fees:
+      active && full
+        ? c.fees
+            .filter((f) => fin || f.member === m?.id)
+            .map((f) => ({
+              ...f,
+              settlingFor: fin
+                ? c.members.find((t) => t.id === f.member && t.withdrawalAt)
+                    ?.name
+                : undefined,
+            }))
+        : [],
     ledger: full
       ? c.ledger.map((e) =>
           fin

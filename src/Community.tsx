@@ -14,6 +14,8 @@ import {
   dateLabel,
 } from "./ui";
 import { preview, signOut } from "./api";
+import { PolicyLinks } from "./Policies";
+import { Withdrawal, WithdrawalQueue } from "./Withdrawal";
 import { roles, type Article } from "../functions/src/model";
 
 export function Join() {
@@ -116,7 +118,9 @@ export function Join() {
             </p>
           </Form>
         )}
+        <PolicyLinks separate />
       </section>
+      {d.me && <Withdrawal />}
     </main>
   );
 }
@@ -176,12 +180,14 @@ export function Account() {
           {d.history.map((h, i) => (
             <p key={i}>
               {new Date(h.time).toLocaleString("ko-KR")} ·{" "}
-              {d.members.find((x) => x.id === h.actor)?.name} · {h.action} ·{" "}
-              {h.reason}
+              {d.members.find((x) => x.id === h.actor)?.name ?? "탈퇴 회원"} ·{" "}
+              {h.action} · {h.reason}
             </p>
           ))}
         </details>
       )}
+      <PolicyLinks />
+      <Withdrawal />
     </>
   );
 }
@@ -191,6 +197,7 @@ export function Members() {
   return (
     <>
       <Title kicker="DIRECTORY" title="회원 명단" />
+      <WithdrawalQueue />
       <input
         aria-label="회원 검색"
         type="search"

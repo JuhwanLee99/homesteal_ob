@@ -17,6 +17,7 @@ export type Member = {
   showEmail: boolean;
   consents: { version: string; time: number }[];
   rejected: string;
+  withdrawalAt?: number;
 };
 export type Scope = "관리자" | "정회원" | "준회원";
 export type Asset = { id: string; name: string; scope: Scope };
@@ -184,7 +185,7 @@ export function one<T extends string>(v: unknown, items: readonly T[]): T {
 }
 export const uid = () => crypto.randomUUID() as string;
 export const can = (m: Member | undefined, r: Role) =>
-  !!m?.full && m.roles.includes(r);
+  !!m?.full && !m.withdrawalAt && m.roles.includes(r);
 export const kst = (n: number) =>
   new Date(n + 32400000).toISOString().slice(0, 10);
 export function day(v: unknown) {
@@ -197,15 +198,18 @@ export function day(v: unknown) {
   );
   return d;
 }
-export const meetingAllowed = (m: Member, g: Meeting) => g.all || m.full;
+export const meetingAllowed = (m: Member, g: Meeting) =>
+  !m.withdrawalAt && (g.all || m.full);
 export const eligible = (m: Member, v: Ballot, g?: Meeting) =>
-  g
+  !m.withdrawalAt &&
+  (g
     ? m.full &&
       (!g.foundersOnly || m.founder) &&
       (v.electorate !== "현장" || g.attendance.includes(m.id))
-    : m.full || v.electorate === "준회원 포함";
+    : m.full || v.electorate === "준회원 포함");
 export const assetAllowed = (m: Member, a: Asset) =>
-  can(m, "회의") || a.scope === "준회원" || (a.scope === "정회원" && m.full);
+  !m.withdrawalAt &&
+  (can(m, "회의") || a.scope === "준회원" || (a.scope === "정회원" && m.full));
 export function assess(b: Ballot) {
   const total = b.counts.reduce((a, c) => a + c, 0),
     need = b.majority ? Math.floor(total / 2) + 1 : b.threshold;
@@ -239,7 +243,7 @@ export function assess(b: Ballot) {
 }
 export function allowedMail(c: Club, j: Mail) {
   const m = c.members.find((x) => x.id === j.uid);
-  if (!m) return false;
+  if (!m || m.withdrawalAt) return false;
   if (j.kind === "공지")
     return c.articles.some(
       (a) => a.id === j.target && a.important && (m.full || a.all),

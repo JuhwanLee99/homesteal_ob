@@ -167,6 +167,7 @@ export const values = (fd: FormData) => {
     "expense",
     "foundersOnly",
     "agree",
+    "confirm",
     "opening",
     "cancelled",
   ])

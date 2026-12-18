@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PolicyLinks } from "./Policies";
 import { preview, demo, practiceUsers, signIn } from "./api";
 const range = (n: number) => Array.from({ length: n }, (_, i) => i);
 export function Park() {
@@ -225,6 +226,7 @@ export function Login() {
             </label>
           )}
           {msg && <p role="alert">{msg}</p>}
+          <PolicyLinks />
         </div>
       </section>
     </main>

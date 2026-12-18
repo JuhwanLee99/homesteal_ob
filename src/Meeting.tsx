@@ -203,10 +203,76 @@ function Attendance({ g }: { g: Room }) {
     </details>
   );
 }
-// Prepare a short-lived, private browser URL. The member clicks a real link
-// so slow transfers do not turn into background, scripted downloads.
+type SaveWindow = Window & {
+  showSaveFilePicker?: (options: {
+    suggestedName: string;
+  }) => Promise<FileSystemFileHandle>;
+};
+
+function SaveToFolder({ name, blob }: { name: string; blob: Blob }) {
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState(false);
+  const expired = useRef(false);
+  useEffect(() => {
+    expired.current = false;
+    return () => {
+      expired.current = true;
+    };
+  }, []);
+  const target = window as SaveWindow;
+  if (typeof target.showSaveFilePicker !== "function") return null;
+  async function save() {
+    if (saving || !target.showSaveFilePicker) return;
+    setSaving(true);
+    setMessage("");
+    setFailed(false);
+    try {
+      const file = await target.showSaveFilePicker({ suggestedName: name });
+      // The dialog may have expired or visibility may have changed while choosing a path.
+      if (expired.current) return;
+      const writer = await file.createWritable();
+      if (expired.current) {
+        await writer.abort();
+        return;
+      }
+      await blob.stream().pipeTo(writer);
+      setMessage(`${file.name} 저장이 완료됐습니다.`);
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") {
+        setMessage("저장을 취소했습니다.");
+      } else {
+        setFailed(true);
+        setMessage(
+          "파일을 저장하지 못했습니다. 다른 위치를 선택하거나 기기에 저장을 이용해 주세요.",
+        );
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="secondary"
+        onClick={save}
+        disabled={saving}
+      >
+        {saving ? "저장 중…" : "저장 위치 선택"}
+      </button>
+      {message && (
+        <p className="break-all" role={failed ? "alert" : "status"}>
+          {message}
+        </p>
+      )}
+    </>
+  );
+}
+
+// Both save paths use the same authorized bytes and expire together.
 function MaterialDownload({ file, pdf }: { file: Asset; pdf: boolean }) {
-  const [ready, setReady] = useState<{ url: string; size: number }>();
+  const [ready, setReady] = useState<{ url: string; blob: Blob }>();
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
   useEffect(() => {
@@ -220,18 +286,19 @@ function MaterialDownload({ file, pdf }: { file: Asset; pdf: boolean }) {
     };
     setReady(undefined);
     setError("");
-    const timer = window.setTimeout(() => {
-      dispose();
-      setReady(undefined);
-      setError("저장 링크가 만료됐습니다. 다시 준비해 주세요.");
-    }, 90000);
+    let timer: number | undefined;
     readFile(file.id, abort.signal)
       .then((data) => {
         if (closed) return;
         if (!data.size) throw Error("빈 파일입니다.");
         const blob = pdf ? data.slice(0, data.size, "application/pdf") : data;
         url = URL.createObjectURL(blob);
-        setReady({ url, size: blob.size });
+        setReady({ url, blob });
+        timer = window.setTimeout(() => {
+          dispose();
+          setReady(undefined);
+          setError("저장 링크가 만료됐습니다. 다시 준비해 주세요.");
+        }, 90000);
       })
       .catch(() => {
         if (!closed) {
@@ -259,13 +326,14 @@ function MaterialDownload({ file, pdf }: { file: Asset; pdf: boolean }) {
       ) : (
         <>
           <p role="status">
-            {ready.size.toLocaleString("ko-KR")}바이트 · 90초 동안 저장할 수
-            있습니다.
+            {ready.blob.size.toLocaleString("ko-KR")}바이트 · 90초 동안 저장할
+            수 있습니다.
           </p>
           <a className="button" href={ready.url} download={file.name}>
             <Download size={17} />
             기기에 저장
           </a>
+          <SaveToFolder name={file.name} blob={ready.blob} />
           <p>
             저장이 시작되지 않으면 링크를 길게 누르거나 마우스 오른쪽 버튼으로
             눌러 저장하세요.

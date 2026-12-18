@@ -112,6 +112,46 @@ async function assertDownload(
   expect(file.suggestedFilename()).toBe(filename);
   const bytes = await readFile(await file.path());
   expect(bytes.equals(expected)).toBe(true);
+  // A test-only picker avoids writing outside Playwright's temporary profile.
+  await page.evaluate(() => {
+    let calls = 0;
+    Object.defineProperty(window, "showSaveFilePicker", {
+      configurable: true,
+      value: async ({ suggestedName }: { suggestedName: string }) => {
+        if (++calls === 1) throw new DOMException("cancel", "AbortError");
+        if (calls === 2) throw new DOMException("denied", "NotAllowedError");
+        const chunks: Uint8Array[] = [];
+        return {
+          name: suggestedName,
+          createWritable: async () =>
+            new WritableStream<Uint8Array>({
+              write(chunk) {
+                chunks.push(chunk);
+              },
+              close() {
+                Object.assign(window, {
+                  savedBytes: chunks.flatMap((c) => [...c]),
+                });
+              },
+            }),
+        };
+      },
+    });
+  });
+  const picker = dialog.getByRole("button", { name: "저장 위치 선택" });
+  await picker.click();
+  await expect(dialog.getByText("저장을 취소했습니다.")).toBeVisible();
+  await picker.click();
+  await expect(dialog.getByRole("alert")).toContainText("저장하지 못했습니다");
+  await expect(save).toBeVisible();
+  await picker.click();
+  await expect(
+    dialog.getByText(filename + " 저장이 완료됐습니다."),
+  ).toBeVisible();
+  const selectedBytes = await page.evaluate(() =>
+    Reflect.get(window, "savedBytes"),
+  );
+  expect(Buffer.from(selectedBytes).equals(expected)).toBe(true);
   await dialog.getByRole("button", { name: "닫기" }).click();
   await expect(save).toHaveCount(0);
 }
@@ -202,6 +242,9 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   await access.getByRole("combobox", { name: "PDF" }).selectOption("관리자");
   await access.getByRole("button", { name: "공개 범위" }).click();
   await expect(guest.getByRole("link", { name: "기기에 저장" })).toHaveCount(0);
+  await expect(
+    guest.getByRole("button", { name: "저장 위치 선택" }),
+  ).toHaveCount(0);
   await expect(guest.getByRole("button", { name: "PDF 저장" })).toHaveCount(0);
   await expect(guest.locator("canvas")).toHaveCount(0);
   await host.close();

@@ -23,7 +23,7 @@ import { Board, Members, Join, Rules, Account } from "./Community";
 import { Voting } from "./Voting";
 import { Meetings } from "./Meeting";
 import { Fees } from "./Finance";
-import { type View, Ctx, useApp, dateLabel, Empty } from "./ui";
+import { type View, Ctx, useApp, dateLabel, Empty, MemberBadges } from "./ui";
 import { preview, watch, request, subscribe, signOut, demo } from "./api";
 import type { Input } from "../functions/src/model";
 import "@fontsource-variable/noto-sans-kr";
@@ -59,7 +59,7 @@ function Home() {
           <small>CLUBHOUSE</small>
           <h1>{m.name}님, 반갑습니다.</h1>
         </div>
-        <em>{m.full ? "정회원" : "준회원"}</em>
+        <MemberBadges />
       </div>
       {!m.full && (
         <p className="card">
@@ -234,12 +234,10 @@ function Layout() {
         </nav>
         <div className="mt-auto">
           <div className="row">
-            <a href="#/account">
+            <a href="#/account" className="min-w-0 flex-1">
               <b>{m.name}</b>
-              <p>
-                {demo ? "로컬 연습 · " : ""}
-                {m.full ? "정회원" : "준회원"}
-              </p>
+              {demo && <p>로컬 연습</p>}
+              <MemberBadges />
             </a>
             <button className="icon" onClick={signOut} aria-label="로그아웃">
               <LogOut size={18} />

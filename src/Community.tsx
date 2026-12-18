@@ -8,6 +8,8 @@ import {
   Action,
   MailFields,
   Empty,
+  MemberBadges,
+  OperatorBadge,
   dateLabel,
 } from "./ui";
 import { preview, signOut } from "./api";
@@ -108,8 +110,8 @@ export function Join() {
               </>
             )}
             <p>
-              회원 정보는 서울에, 인증 정보와 업로드 파일은 미국에 저장됩니다.
-              연락처는 기본 비공개입니다.
+              연락처는 기본 비공개입니다. 내 정보에서 공개 범위를 변경할 수
+              있습니다.
             </p>
           </Form>
         )}
@@ -125,14 +127,17 @@ export function Account() {
     <>
       <Title kicker="MY PROFILE" title="내 정보" />
       <section className="card stack">
-        <h2>
-          {m.name} · {m.full ? "정회원" : "준회원"}
-        </h2>
+        <div className="actions">
+          <h2>{m.name}</h2>
+          <MemberBadges />
+        </div>
         <p>
           {m.email} · {m.major} {m.year}학번 · {m.part}
         </p>
         {m.rejected && <p role="alert">{m.rejected}</p>}
-        <p>{m.roles.map((x) => x + " 관리").join(" · ")}</p>
+        {m.roles.length > 0 && (
+          <p>{m.roles.map((x) => x + " 관리").join(" · ")}</p>
+        )}
         <Form
           submit="정보 저장"
           onSave={async (p) => {
@@ -205,8 +210,9 @@ export function Members() {
               {list.map((x) => (
                 <div className="row" key={x.id}>
                   <div>
-                    <h3>
+                    <h3 className="actions">
                       {x.name} {x.founder && <small>창립</small>}
+                      <OperatorBadge member={x} />
                     </h3>
                     <p>
                       {x.year} · {x.major} · {x.part} {x.status}

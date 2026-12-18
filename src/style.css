@@ -90,6 +90,35 @@ em {
 summary em {
   margin-right: 0.65rem;
 }
+.member-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.operator-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.83rem;
+  font-weight: 720;
+  line-height: 1.58;
+  background: var(--wine);
+  color: var(--light);
+}
+.operator-badge svg {
+  color: var(--gold);
+}
+aside .member-badges {
+  margin-top: 5px;
+  gap: 4px;
+}
+aside .member-badges > * {
+  padding: 3px 6px;
+}
 button,
 .button {
   display: inline-flex;
@@ -507,7 +536,8 @@ nav a[aria-current] {
 }
 aside .row {
   border-top: 1px solid var(--line);
-  padding: 14px 5px 0;
+  padding: 14px 0 0 5px;
+  gap: 4px;
 }
 .desk,
 .stage {

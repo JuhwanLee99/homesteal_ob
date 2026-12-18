@@ -83,12 +83,14 @@ test("준회원 직접 접근 거부와 회원가입", async ({ browser }) => {
   await fit(p);
   const n = await browser.newPage();
   await enter(n, "newbie");
+  await expect(n.locator("main")).not.toContainText(/서울|미국/);
   await n.getByLabel("실명").fill("홈런왕");
   await n.getByLabel("입학 연도").fill("2015");
   await n.getByLabel("학과").fill("공학부");
   await n.getByLabel("회칙안을 확인했습니다.").check();
   await n.getByText("가입 완료").click();
   await expect(n.getByText("홈런왕님, 반갑습니다.")).toBeVisible();
+  await expect(n.locator("main .member-badges")).toHaveText("준회원");
   await p.close();
   await n.close();
 });
@@ -138,6 +140,8 @@ test("발표 PDF 동기화, 자유 열람과 원본 보호", async ({ browser })
   await enter(host, "captain");
   await host.getByText("회의 입장").click();
   await host.getByText("자료 등록").click();
+  await expect(host.getByRole("dialog")).not.toContainText(/서울|미국/);
+  await expect(host.getByRole("dialog")).toContainText("25MB");
   await host.getByLabel("자료명").fill("발표 연습");
   await host.locator('input[name="pdf"]').setInputFiles({
     name: "slides.pdf",
@@ -235,4 +239,48 @@ test("관리자의 모바일 화면과 명단·회비 처리", async ({ browser 
   await expect(p.getByText("나의 납부액 30,000원")).toBeVisible();
   await host.close();
   await p.close();
+});
+test("최고운영자와 위임 관리자의 등급은 구분하고 권한 회수를 반영한다", async ({
+  browser,
+}) => {
+  const host = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  const member = await browser.newPage();
+  await enter(host, "captain");
+  await expect(host.locator("main .member-badges")).toHaveText(
+    "정회원최고운영자",
+  );
+  await host.getByRole("button", { name: "메뉴", exact: true }).click();
+  await expect(host.locator("aside .operator-badge")).toHaveText("최고운영자");
+  await fit(host);
+  await host.getByRole("link", { name: "내 정보", exact: true }).click();
+  await expect(host.locator("main .operator-badge")).toHaveText("최고운영자");
+  await expect(host.getByText("운영 이력")).toBeVisible();
+  await host.screenshot({ path: "test-results/admin-mobile.png" });
+  await host.goto("/#/people");
+  await host.getByLabel("회원 검색").fill("오투수");
+  await enter(member, "pitcher");
+  await expect(member.locator("main .member-badges")).toHaveText("정회원");
+  const update = async () => {
+    await host.getByRole("button", { name: "권한 설정" }).click();
+    const panel = host.getByRole("dialog");
+    await panel.getByLabel("회의 관리").click();
+    await panel.getByRole("button", { name: "권한 설정" }).click();
+    await expect(panel).toBeHidden();
+  };
+  await update();
+  await expect(host.locator("main .operator-badge")).toHaveText("관리자");
+  await expect(member.locator("aside .operator-badge")).toHaveText("관리자");
+  await member.goto("/#/account");
+  await expect(member.locator("main .member-badges")).toHaveText(
+    "정회원관리자",
+  );
+  await expect(member.getByText("회의 관리", { exact: true })).toBeVisible();
+  await expect(member.getByText("운영 이력")).toHaveCount(0);
+  await member.goto("/#/people");
+  await expect(member.locator("main .operator-badge")).toHaveCount(1);
+  await expect(member.getByText("최고운영자")).toHaveCount(0);
+  await update();
+  await expect(member.locator(".operator-badge")).toHaveCount(0);
+  await host.close();
+  await member.close();
 });

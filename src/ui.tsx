@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, ShieldCheck, X } from "lucide-react";
 import type { View } from "../functions/src/club";
 import type { Input, Role } from "../functions/src/model";
 export type { View };
@@ -22,6 +22,33 @@ export const Ctx = createContext<{
   can: (role: Role) => boolean;
 }>(null!);
 export const useApp = () => useContext(Ctx);
+export function OperatorBadge({
+  member,
+}: {
+  member: Pick<View["members"][number], "id" | "roles" | "full">;
+}) {
+  const { data } = useApp();
+  const self = member.id === data.me?.id;
+  const root = self && data.root;
+  const assigned = self ? data.me!.roles : member.roles;
+  if (!member.full || (!root && !assigned.length)) return null;
+  return (
+    <span className="operator-badge">
+      <ShieldCheck size={14} aria-hidden="true" />
+      {root ? "최고운영자" : "관리자"}
+    </span>
+  );
+}
+export function MemberBadges() {
+  const { data } = useApp();
+  const m = data.me!;
+  return (
+    <span className="member-badges">
+      <em>{m.full ? "정회원" : "준회원"}</em>
+      <OperatorBadge member={m} />
+    </span>
+  );
+}
 export const dateLabel = (s: string) =>
   s.replace("T", " ").replaceAll("-", ".");
 export const money = (n: number) => n.toLocaleString("ko-KR") + "원";

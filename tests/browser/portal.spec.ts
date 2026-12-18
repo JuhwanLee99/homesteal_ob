@@ -624,3 +624,21 @@ test("두 고정 일정과 월별 달력에서 날짜 이동·같은 날 여러 
   await expect(page.locator("main .article")).toHaveCount(2);
   await expect(day).toHaveAttribute("aria-pressed", "true");
 });
+
+test("운영자 정회원 승인 확인창은 연습 환경의 미발송 상태를 알린다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enter(page, "captain");
+  await page.goto("/#/people");
+  const row = page.locator("main .row").filter({ hasText: "최신입" });
+  await row.getByRole("button", { name: "정회원 승인" }).click();
+  const d = page.getByRole("dialog");
+  await expect(d).toContainText(
+    "이 환경에서는 승인 이메일이 발송되지 않습니다.",
+  );
+  await fit(page);
+  await page.screenshot({ path: "test-results/approval-mobile.png" });
+  await d.getByRole("button", { name: "정회원 승인" }).click();
+  await expect(row.getByRole("button", { name: "준회원 전환" })).toBeVisible();
+});

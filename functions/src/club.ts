@@ -151,13 +151,25 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
       } else {
         ensure(t.id !== a.uid && (a.root || !t.roles.length));
         if (action === "approve") {
+          if (t.full) return;
           t.full = true;
           t.rejected = "";
+          t.approval = id;
+          if (p.noMail !== true)
+            c.mail.push({
+              id: uid(),
+              kind: "정회원 승인",
+              uid: t.id,
+              target: id,
+              created: time,
+              fullOnly: true,
+            });
         } else {
           ensure(
             !c.ballots.some((v) => !v.closed && v.joined.includes(t.id)),
             "참여한 투표를 마감하거나 무효 처리해 주세요.",
           );
+          delete t.approval;
           t.full = false;
           t.founder = false;
           t.roles = [];

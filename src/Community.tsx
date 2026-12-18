@@ -18,7 +18,7 @@ import {
   OperatorBadge,
   dateLabel,
 } from "./ui";
-import { preview, signOut } from "./api";
+import { demo, preview, signOut } from "./api";
 import { PolicyLinks } from "./Policies";
 import { Withdrawal, WithdrawalQueue } from "./Withdrawal";
 import { roles, type Article } from "../functions/src/model";
@@ -299,6 +299,11 @@ export function Members() {
                             <p>
                               {x.name} 회원의 자격과 중복 가입 여부를
                               확인했나요?
+                            </p>
+                            <p>
+                              {preview || demo || !d.mailEnabled
+                                ? "이 환경에서는 승인 이메일이 발송되지 않습니다."
+                                : "승인하면 해당 회원의 Google 계정으로 정회원 승인 메일 한 통을 보냅니다."}
                             </p>
                             {d.members.some(
                               (t) =>

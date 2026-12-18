@@ -63,7 +63,11 @@ export const handler = (preview: boolean) =>
         const data = await commit(
           db,
           a,
-          mailEnabled ? p : { ...p, noMail: true },
+          p.action === "approve"
+            ? { ...p, noMail: !mailEnabled }
+            : mailEnabled
+              ? p
+              : { ...p, noMail: true },
           Date.now,
           prefix,
         );

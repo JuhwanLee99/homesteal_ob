@@ -184,6 +184,31 @@ try {
   );
   assert.equal((await readClub(db)).articles.filter((x) => x.pinned).length, 2);
   console.log("OK: concurrent event pins limited to two");
+  const applicant = { uid: "applicant", email: "applicant@example.test" };
+  await run("rule", { draft: true, title: "회칙안", body: "모의" });
+  const reg = {
+    action: "register",
+    name: "가입자",
+    year: "2023",
+    major: "야구",
+    part: "선수",
+    status: "졸업",
+    agree: true,
+    version: (await run("read")).rule.id,
+  };
+  await commit(db, applicant, reg);
+  await Promise.all([1, 2].map(() => run("approve", { id: applicant.uid })));
+  const approval = (await readClub(db)).mail.filter(
+    (j) => j.kind === "정회원 승인",
+  );
+  assert.equal(approval.length, 1);
+  const confirmation = outbox.doc(approval[0].id);
+  const sent = messages.length;
+  await Promise.all([processJob(confirmation), processJob(confirmation)]);
+  assert.equal(messages.length, sent + 1);
+  assert.equal(messages.at(-1).to, applicant.email);
+  await confirmation.delete();
+  console.log("OK: concurrent approval produces one recipient and one send");
   const endpoint =
     "http://" +
     process.env.FIRESTORE_EMULATOR_HOST +

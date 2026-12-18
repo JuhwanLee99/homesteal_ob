@@ -18,6 +18,7 @@ export type Member = {
   consents: { version: string; time: number }[];
   rejected: string;
   withdrawalAt?: number;
+  approval?: string;
 };
 export type Scope = "관리자" | "정회원" | "준회원";
 export type Asset = { id: string; name: string; scope: Scope };
@@ -122,7 +123,7 @@ export type Entry = {
 export type Mail = {
   id: string;
   uid: string;
-  kind: "공지" | "일정" | "일반 투표" | "회의 시작" | "미납";
+  kind: "공지" | "일정" | "일반 투표" | "회의 시작" | "미납" | "정회원 승인";
   reminder?: boolean;
   fullOnly?: boolean;
   target: string;
@@ -267,6 +268,8 @@ export function allowedMail(c: Club, j: Mail) {
     !m.consents.some((x) => x.version === latest.id)
   )
     return false;
+  if (j.kind === "정회원 승인")
+    return !!m.full && !!m.approval && m.approval === j.target && !j.reminder;
   if (j.kind === "공지")
     return c.articles.some(
       (a) =>

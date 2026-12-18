@@ -141,3 +141,29 @@ test("Gmail 인증과 개별 MIME 발송 형식을 외부 통신 없이 검증�
   );
   assert.equal(calls.length, 2);
 });
+
+test("정회원으로 전환될 때 본인만 한 통 받고 강등·탈퇴·과거 승인 건은 발송하지 않는다", () => {
+  const c = fixture(),
+    now = Date.now();
+  const id = "rookie",
+    approve = { action: "approve", id };
+  assert.throws(() => apply(c, actor("batter"), approve));
+  apply(c, admin, { action: "approve", id: "batter" }, now);
+  assert.equal(c.mail.length, 0);
+  apply(c, admin, approve, now);
+  apply(c, admin, approve, now);
+  assert.equal(c.mail.length, 1);
+  const j = c.mail[0],
+    msg = compose(c, j.id, base, now)!;
+  assert.equal(msg.to, actor(id).email);
+  assert.equal(msg.subject, "[홈스틸 OB] 정회원 승인이 완료되었습니다");
+  assert(msg.text.endsWith("/#/account") && msg.html?.includes("/#/account"));
+  assert(!msg.text.includes(j.target));
+  apply(c, admin, { action: "demote", id }, now);
+  assert.equal(compose(c, j.id, base, now), null);
+  apply(c, admin, approve, now);
+  assert.equal(compose(c, j.id, base, now), null);
+  assert(compose(c, c.mail[1].id, base, now));
+  apply(c, actor(id), { action: "requestWithdrawal", id, confirm: true }, now);
+  assert.equal(compose(c, c.mail[1].id, base, now), null);
+});

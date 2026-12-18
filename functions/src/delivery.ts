@@ -8,6 +8,7 @@ import { apply } from "./club.js";
 import { readClub } from "./store.js";
 
 const routes = {
+  "정회원 승인": "account",
   공지: "notice",
   일정: "schedule",
   "회의 시작": "meet",
@@ -95,22 +96,28 @@ export function compose(
       ? post
       : c.articles.find((x) => x.id === post?.scheduleId && x.kind === "일정");
   const meeting = c.meetings.find((x) => x.id === j.target);
-  const title =
-    (
-      post ||
-      meeting ||
-      c.ballots.find((x) => x.id === j.target) ||
-      c.fees.find((x) => x.id === j.target)
-    )?.title
-      .replace(/[\r\n]+/g, " ")
-      .trim() || j.kind;
+  const approved = j.kind === "정회원 승인";
+  const title = approved
+    ? "정회원 승인이 완료되었습니다"
+    : (
+        post ||
+        meeting ||
+        c.ballots.find((x) => x.id === j.target) ||
+        c.fees.find((x) => x.id === j.target)
+      )?.title
+        .replace(/[\r\n]+/g, " ")
+        .trim() || j.kind;
   const kind = post?.important ? "중요 공지" : j.kind;
   const link =
     origin +
     "/#/" +
     routes[j.kind] +
-    (probe ? "" : "/" + encodeURIComponent(j.target));
+    (probe || approved ? "" : "/" + encodeURIComponent(j.target));
   const [note, action] = {
+    "정회원 승인": [
+      "홈스틸 OB 정회원이 되신 것을 환영합니다. 이제 회원 명단과 게시판을 이용하고, 참여 자격에 맞는 회의와 투표에 함께하실 수 있습니다.",
+      "내 회원 정보 확인하기",
+    ],
     공지: [
       j.reminder
         ? "아래 공지에서 준비 사항을 다시 확인해 주세요."
@@ -151,9 +158,11 @@ export function compose(
     : [];
   const subject =
     "[홈스틸 OB] " +
-    (probe
-      ? "[발송 시험] " + kind
-      : (j.reminder ? "다시 안내드립니다 · " : kind + " · ") + title);
+    (approved
+      ? title
+      : probe
+        ? "[발송 시험] " + kind
+        : (j.reminder ? "다시 안내드립니다 · " : kind + " · ") + title);
   const guide = "홈스틸 OB에 가입한 Google 계정으로 로그인해 주세요.";
   const footer = "홈스틸 OB 운영진 드림";
   const escape = (s: string) =>

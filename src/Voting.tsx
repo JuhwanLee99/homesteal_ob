@@ -6,19 +6,24 @@ import {
   Check,
   Fields,
   MailFields,
+  Reminder,
   Empty,
   type Vote,
   type Room,
 } from "./ui";
 
-export function NewVote({ room }: { room?: Room }) {
-  const [kind, set] = useState(room ? "일반 안건" : "설문"),
-    [named, byName] = useState(false);
+import type { Article } from "../functions/src/model";
+export function NewVote({ room, post }: { room?: Room; post?: Article }) {
   return (
     <Action
-      primary
-      label={room ? "안건 등록" : "투표 작성"}
-      command={{ action: "newVote", meeting: room?.id || "" }}
+      primary={!post}
+      small={!!post}
+      label={room ? "안건 등록" : post ? "글에 투표 추가" : "투표 작성"}
+      command={{
+        action: "newVote",
+        meeting: room?.id || "",
+        article: post?.id || "",
+      }}
       transform={(v) => ({
         ...v,
         options: String(v.options || "")
@@ -28,13 +33,30 @@ export function NewVote({ room }: { room?: Room }) {
         abstain: !!v.abstain,
       })}
     >
+      <BallotFields room={room} fullOnly={post && !post.all} />
+    </Action>
+  );
+}
+export function BallotFields({
+  room,
+  fullOnly,
+  inline = false,
+}: {
+  room?: Room;
+  fullOnly?: boolean;
+  inline?: boolean;
+}) {
+  const [kind, set] = useState(room ? "일반 안건" : "설문"),
+    [named, byName] = useState(false);
+  return (
+    <>
       <label>
         안건명
-        <input name="title" required maxLength={100} />
+        <input name={inline ? "pollTitle" : "title"} required maxLength={100} />
       </label>
       <Fields
         label="투표 종류"
-        name="kind"
+        name={inline ? "pollKind" : "kind"}
         options={
           room
             ? [
@@ -59,7 +81,13 @@ export function NewVote({ room }: { room?: Room }) {
       <Fields
         name="electorate"
         label="투표 대상"
-        options={room ? ["현장", "정회원"] : ["정회원", "준회원 포함"]}
+        options={
+          room
+            ? ["현장", "정회원"]
+            : fullOnly
+              ? ["정회원"]
+              : ["정회원", "준회원 포함"]
+        }
       />
       <Check name="abstain" label="기권 선택지 포함" checked />
       <label className="check">
@@ -124,10 +152,10 @@ export function NewVote({ room }: { room?: Room }) {
             label="결과 공개"
             options={["마감 후", "본인 투표 후", "실시간"]}
           />
-          <MailFields />
+          {!inline && <MailFields />}
         </>
       )}
-    </Action>
+    </>
   );
 }
 export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
@@ -136,6 +164,8 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
   const ratio = v.possible ? Math.round((100 * v.total) / v.possible) : 0;
   const cmd = (action: string) => ({ action, id: v.id });
   const result = v.result;
+  const parent = data.articles.find((a) => a.id === v.article);
+  const { route } = useApp();
   const founders = data.meetings.find((g) => g.id === v.meeting)?.foundersOnly;
   return (
     <section className="card stack ballot">
@@ -145,6 +175,29 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
         </small>
         <em>{v.status}</em>
       </div>
+      {parent &&
+        (route[0] === "vote" ? (
+          <a
+            className="link"
+            href={
+              "#/" +
+              (parent.kind === "공지" ? "notice" : "schedule") +
+              "/" +
+              parent.id
+            }
+          >
+            {parent.kind} · {parent.title}
+          </a>
+        ) : (
+          <a className="link" href={"#/vote/" + v.id}>
+            투표 페이지에서 보기
+          </a>
+        ))}
+      {v.meeting && route[0] === "vote" && (
+        <a className="link" href={"#/meet/" + v.meeting}>
+          회의실 · {data.meetings.find((g) => g.id === v.meeting)?.title}
+        </a>
+      )}
       <h2>{v.title}</h2>
       {v.singleCandidate && <strong>단독 후보 · {v.singleCandidate}</strong>}
       {v.kind === "후보 미정" && (
@@ -251,6 +304,7 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
       {v.reason && !screen && <p>처리 사유 · {v.reason}</p>}
       {v.manager && !screen && (
         <div className="actions">
+          {!v.meeting && <Reminder id={v.id} title={v.title} />}
           {can("투표") && v.status === "준비" && v.meeting && (
             <Action
               label="판정 기준 수정"
@@ -409,7 +463,7 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
 export function Voting() {
   const { data, route, can } = useApp();
   const list = data.ballots
-    .filter((v) => !v.meeting)
+    .filter((v) => !v.meeting || v.status !== "준비")
     .reverse()
     .sort((a, b) => Number(b.id === route[1]) - Number(a.id === route[1]));
   return (
@@ -419,7 +473,7 @@ export function Voting() {
       </Title>
       {!list.length && (
         <Empty>
-          등록된 일반 투표가 없습니다. 회의 표결은 회의실에서 진행합니다.
+          등록된 투표가 없습니다. 회의 안건은 표결을 시작하면 표시됩니다.
         </Empty>
       )}
       {list.map((v) => (

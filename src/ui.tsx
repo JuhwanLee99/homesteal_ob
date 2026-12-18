@@ -7,6 +7,7 @@ import {
   type ReactNode,
 } from "react";
 import { Plus, ShieldCheck, Star, X } from "lucide-react";
+import { demo } from "./api";
 import type { View } from "../functions/src/club";
 import type { Input, Role } from "../functions/src/model";
 export type { View };
@@ -143,7 +144,9 @@ export function MailFields() {
   return (
     <details>
       <summary>이메일 발송 설정</summary>
+      {demo && <p>연습 환경에서는 실제 메일을 보내지 않습니다.</p>}
       <Check name="noMail" label="이번에는 이메일 보내지 않기" />
+      <Check name="mailFullOnly" label="정회원에게만 이메일 발송" />
       <p>권한이 있는 회원에게만 발송합니다. 제외할 회원을 선택하세요.</p>
       <div className="checks">
         {data.contacts.map((x) => (
@@ -151,6 +154,79 @@ export function MailFields() {
         ))}
       </div>
     </details>
+  );
+}
+export function Reminder({ id, title }: { id: string; title: string }) {
+  const { data, run } = useApp();
+  const r = data.reminders?.find((x) => x.id === id);
+  const [fullOnly, select] = useState(false);
+  const [sent, record] = useState(0);
+  if (!data.mailEnabled || !r) return null;
+  const n = fullOnly ? r.full : r.all;
+  return (
+    <>
+      <Modal label="리마인드 메일" small title="리마인드 메일 보내기">
+        {(close) => (
+          <Form
+            submit={demo ? "발송 연습" : "이메일 보내기"}
+            onSave={async (p) => {
+              if (!p.confirm || !n) throw Error("대상과 인원을 확인해 주세요.");
+              if (
+                await run({
+                  action: "sendReminder",
+                  id,
+                  last: r.last,
+                  count: n,
+                  confirm: true,
+                  mailFullOnly: fullOnly,
+                })
+              ) {
+                record(n);
+                close();
+              }
+            }}
+          >
+            <strong>{title}</strong>
+            <p>
+              {r.kind === "일반 투표"
+                ? "참여 자격이 있는 미투표자에게만 보냅니다."
+                : "이 글을 열람할 수 있는 회원에게 개별 발송합니다."}
+            </p>
+            {r.last > 0 && (
+              <p>
+                최근 요청 ·{" "}
+                {new Date(r.last).toLocaleString("ko-KR", {
+                  timeZone: "Asia/Seoul",
+                })}
+              </p>
+            )}
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={fullOnly}
+                onChange={(e) => select(e.currentTarget.checked)}
+              />
+              정회원으로 한정
+            </label>
+            <strong>발송 대상 {n}명</strong>
+            {demo && <p>연습 환경에서는 실제 메일을 보내지 않습니다.</p>}
+            {n > 0 ? (
+              <label key={String(fullOnly) + n + r.last} className="check">
+                <input type="checkbox" name="confirm" required />
+                수신 대상과 인원을 확인했습니다.
+              </label>
+            ) : (
+              <p>발송할 회원이 없습니다.</p>
+            )}
+          </Form>
+        )}
+      </Modal>
+      {sent > 0 && (
+        <small role="status">
+          {sent}명 {demo ? "발송 연습 완료" : "발송 요청 완료"}
+        </small>
+      )}
+    </>
   );
 }
 export const values = (fd: FormData) => {
@@ -161,6 +237,7 @@ export const values = (fd: FormData) => {
     "named",
     "publicNames",
     "noMail",
+    "mailFullOnly",
     "showPhone",
     "showEmail",
     "draft",

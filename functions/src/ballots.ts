@@ -4,6 +4,7 @@ import {
   type Member,
   type Ballot,
   can,
+  canReadParent,
   eligible,
   find,
   num,
@@ -18,7 +19,8 @@ import {
 function electorateSize(c: Club, v: Ballot, g?: Club["meetings"][number]) {
   const ids = new Set(v.joined);
   for (const member of c.members)
-    if (eligible(member, v, g)) ids.add(member.id);
+    if (canReadParent(c, member, v) && eligible(member, v, g))
+      ids.add(member.id);
   return ids.size;
 }
 const votingOptions = (v: unknown) => {
@@ -39,6 +41,15 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
   if (action === "newVote") {
     ensure(manage);
     const g = p.meeting ? find(c.meetings, p.meeting) : undefined;
+    const parent = p.article ? find(c.articles, p.article) : undefined;
+    if (parent) {
+      ensure(!g && parent.kind !== "게시판" && can(m, parent.kind));
+      ensure(!parent.cancelled, "취소된 일정에는 투표를 추가할 수 없습니다.");
+      ensure(
+        parent.all || p.electorate === "정회원",
+        "글의 공개 범위 안에서 투표 대상을 선택해 주세요.",
+      );
+    }
     ensure(!g?.finished, "종료된 회의입니다.");
     const kind = one(p.kind, [
       "일반 안건",
@@ -58,6 +69,7 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
     const v: Ballot = {
       id: uid(),
       meeting: g?.id || "",
+      ...(parent ? { article: parent.id } : {}),
       kind,
       ...(kind === "후보 미정" ? { nomination: true } : {}),
       title: str(p.title),
@@ -92,6 +104,7 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
   }
   const v = find(c.ballots, p.id),
     g = v.meeting ? find(c.meetings, v.meeting) : undefined;
+  ensure(canReadParent(c, m, v));
   const count = () => electorateSize(c, v, g);
   if (action === "setCandidates") {
     ensure(
@@ -199,6 +212,8 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
     c.ballots.push(next);
     return next.id;
   } else if (action === "openVote") {
+    if (v.article)
+      ensure(!find(c.articles, v.article).cancelled, "취소된 일정입니다.");
     ensure(v.kind !== "후보 미정", "먼저 후보를 확정해 주세요.");
     ensure(
       v.status === "준비" && (!g || g.open),
@@ -228,6 +243,7 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
   return v.id;
 }
 export function voteView(c: Club, m: Member, v: Ballot) {
+  if (!canReadParent(c, m, v)) return [];
   const g = c.meetings.find((x) => x.id === v.meeting),
     manager = can(m, "투표") || (!!g && can(m, "회의"));
   const allowed = eligible(m, v, g),

@@ -69,7 +69,7 @@ export function demo(): Plugin {
             club = next;
             revision++;
           }
-          send({ revision, data: view(club, a) });
+          send({ revision, data: { ...view(club, a), mailEnabled: true } });
         } catch (err) {
           res.statusCode = 400;
           send({

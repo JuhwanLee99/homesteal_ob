@@ -144,6 +144,22 @@ try {
   await processJob(probe);
   assert.equal((await probe.get()).get("status"), "확인 필요");
   assert.equal(messages.length, 1);
+  const manual = {
+    id: job.target,
+    count: 1,
+    mailFullOnly: true,
+    last: 0,
+    confirm: true,
+  };
+  const duplicates = await Promise.allSettled([
+    run("sendReminder", manual),
+    run("sendReminder", manual),
+  ]);
+  assert.equal(duplicates.filter((x) => x.status === "fulfilled").length, 1);
+  const reminders = (await readClub(db)).mail.filter((j) => j.reminder);
+  assert.equal(reminders.length, 1);
+  assert.equal(reminders[0].uid, a.uid);
+  await outbox.doc(reminders[0].id).delete();
   await Promise.all([
     event.delete(),
     outbox.doc(poll.id).delete(),

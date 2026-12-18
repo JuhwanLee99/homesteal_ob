@@ -422,3 +422,106 @@ test("모바일 회의 안건에서 선거 후보를 정해야 시작할 수 있
   await expect(card.getByRole("button", { name: "투표 시작" })).toBeVisible();
   await fit(page);
 });
+
+test("고정 공지 안의 투표와 투표 페이지는 같은 집계와 마감을 사용한다", async ({
+  browser,
+}) => {
+  const admin = await browser.newPage({
+    viewport: { width: 1440, height: 960 },
+  });
+  const user = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await enter(admin, "captain");
+  await admin.getByRole("link", { name: "공지사항", exact: true }).click();
+  await admin.getByRole("button", { name: "공지 작성" }).click();
+  const d = admin.getByRole("dialog");
+  const title = "봄 정기모임 안내";
+  await d.getByLabel("제목").fill(title);
+  await d
+    .getByLabel("내용", { exact: true })
+    .fill("정기모임에 참석하실 분은 아래에서 시간을 선택해 주세요.");
+  await d.getByLabel(/중요 공지로 게시/).check();
+  await d.getByLabel("준회원에게도 공개").check();
+  await d.getByLabel("본문에 투표 추가").check();
+  await d.getByLabel("안건명").fill("희망하는 모임 시간");
+  await d.getByLabel(/선택지 또는 후보/).fill("오전 10시\n오후 2시");
+  await d.getByText("이메일 발송 설정").click();
+  await d.getByLabel("정회원에게만 이메일 발송").check();
+  await d.getByRole("button", { name: "공지 작성" }).click();
+  await expect(d).toHaveCount(0);
+  await admin.getByRole("button", { name: "공지 작성" }).click();
+  await d.getByLabel("제목").fill("일반 소식");
+  await d.getByLabel("내용", { exact: true }).fill("모임 후기");
+  await d.getByRole("button", { name: "공지 작성" }).click();
+  await expect(admin.locator("main .article").first()).toContainText(title);
+  await enter(user, "batter");
+  await user.getByRole("link", { name: /봄 정기모임 안내/ }).click();
+  const card = user.locator(".article").filter({ hasText: title });
+  await expect(card.getByText("희망하는 모임 시간")).toBeVisible();
+  await fit(user);
+  await user.screenshot({
+    path: "test-results/notice-poll.png",
+    fullPage: true,
+  });
+  user.on("dialog", (x) => x.accept());
+  await card.getByText("오전 10시").click();
+  await card.getByRole("button", { name: "투표 제출" }).click();
+  await card.getByText("투표 페이지에서 보기").click();
+  const standalone = user
+    .locator(".ballot")
+    .filter({ hasText: "희망하는 모임 시간" });
+  await expect(standalone.getByText(/정상 접수/)).toBeVisible();
+  const inline = admin
+    .locator(".article")
+    .filter({ hasText: title })
+    .locator(".ballot");
+  await expect(inline.getByText(/1 \/ 10명 참여/)).toBeVisible();
+  await inline.getByText("리마인드 메일", { exact: true }).click();
+  await expect(d).toContainText("발송 대상 9명");
+  await d.getByLabel("수신 대상과 인원을 확인했습니다.").check();
+  await d.getByRole("button", { name: "발송 연습" }).click();
+  await expect(inline).toContainText("9명 발송 연습 완료");
+  await inline.getByRole("button", { name: "마감", exact: true }).click();
+  await d.getByRole("button", { name: "마감", exact: true }).click();
+  await expect(standalone.getByText(/집계 완료/)).toBeVisible();
+  await expect(standalone.getByText(/1표/)).toBeVisible();
+  await admin.screenshot({ path: "test-results/notice-results.png" });
+  await admin.close();
+  await user.close();
+});
+
+test("모바일에서 일정에 주소와 좌표를 저장하고 지도와 연동 투표를 확인한다", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 840 });
+  await enter(page, "captain");
+  await page.getByRole("button", { name: "메뉴", exact: true }).click();
+  await page.getByRole("link", { name: "일정", exact: true }).click();
+  await page.getByRole("button", { name: "일정 작성" }).click();
+  const dlg = page.getByRole("dialog");
+  await dlg.getByLabel("제목").fill("봄 연습");
+  await dlg.getByLabel("일시 (한국시간)").fill("2028-05-20T10:00");
+  await dlg.getByLabel("장소", { exact: true }).fill("야구장");
+  await dlg.getByLabel(/도로명 주소/).fill("예시로 123");
+  await dlg.getByText("위도·경도 직접 입력").click();
+  await dlg.getByLabel("위도", { exact: true }).fill("37.51");
+  await dlg.getByLabel("경도", { exact: true }).fill("127.07");
+  await dlg.getByLabel("내용", { exact: true }).fill("연습 안내");
+  await dlg.getByRole("button", { name: "일정 작성" }).click();
+  const card = page.locator("main .article").filter({ hasText: "봄 연습" });
+  await expect(
+    card.getByRole("link", { name: "카카오맵 열기" }),
+  ).toHaveAttribute("href", /37\.51,127\.07/);
+  await card.getByText("지도 보기", { exact: true }).click();
+  await expect(card.locator(".ob-pin")).toBeVisible();
+  await fit(page);
+  await card.getByRole("button", { name: "글에 투표 추가" }).click();
+  await dlg.getByLabel("안건명").fill("참석하시나요?");
+  await dlg.getByLabel(/선택지 또는 후보/).fill("참석\n불참");
+  await dlg.getByRole("button", { name: "글에 투표 추가" }).click();
+  await expect(card).toContainText("참석하시나요?");
+  await card.getByText("투표 페이지에서 보기").click();
+  await expect(page.locator("main .ballot").first()).toContainText(
+    "참석하시나요?",
+  );
+  await fit(page);
+});

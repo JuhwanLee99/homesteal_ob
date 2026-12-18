@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { Pin } from "lucide-react";
+import { BallotFields, NewVote, VoteCard } from "./Voting";
+import { LocationFields, pointFromForm, EventLocation } from "./Location";
 import {
   useApp,
   Title,
@@ -7,6 +10,7 @@ import {
   Fields,
   Action,
   MailFields,
+  Reminder,
   Empty,
   MemberBadges,
   FounderBadge,
@@ -367,7 +371,42 @@ function Editor({ kind, x }: { kind: Article["kind"]; x?: Article }) {
       label={x ? "수정" : kind + " 작성"}
       small={!!x}
       command={{ kind, id: x?.id || "", action: "article" }}
+      transform={(v, fd) => ({
+        ...v,
+        ...(kind === "일정" ? { point: pointFromForm(v) } : {}),
+        ...(fd.has("addPoll")
+          ? {
+              poll: {
+                title: v.pollTitle,
+                kind: v.pollKind,
+                options: String(v.options || "")
+                  .split("\n")
+                  .map((s) => s.trim())
+                  .filter(Boolean),
+                named: v.named,
+                publicNames: v.publicNames,
+                reveal: v.reveal,
+                electorate: v.electorate,
+                abstain: fd.has("abstain"),
+              },
+            }
+          : {}),
+      })}
     >
+      <ArticleFields kind={kind} x={x} />
+    </Action>
+  );
+}
+function ArticleFields({ kind, x }: { kind: Article["kind"]; x?: Article }) {
+  const { can, data } = useApp();
+  const [include, setInclude] = useState(false),
+    [all, setAll] = useState(x?.all || false);
+  const [important, mark] = useState(x?.important || false);
+  const schedules = data.articles.filter(
+    (a) => a.kind === "일정" && !a.cancelled,
+  );
+  return (
+    <>
       <label>
         제목
         <input name="title" defaultValue={x?.title} required />
@@ -387,6 +426,7 @@ function Editor({ kind, x }: { kind: Article["kind"]; x?: Article }) {
             장소
             <input name="place" defaultValue={x?.place} required />
           </label>
+          <LocationFields article={x} />
           {x && (
             <Check
               name="cancelled"
@@ -402,21 +442,86 @@ function Editor({ kind, x }: { kind: Article["kind"]; x?: Article }) {
       </label>
       {kind === "공지" && (
         <>
-          <Check name="all" label="준회원에게도 공개" checked={x?.all} />
-          <Check
-            name="important"
-            label="중요 공지로 게시"
-            checked={x?.important}
-          />
+          <label>
+            관련 일정 (선택)
+            <select name="scheduleId" defaultValue={x?.scheduleId || ""}>
+              <option value="">선택하지 않음</option>
+              {schedules.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="all"
+              checked={all}
+              onChange={(e) => setAll(e.currentTarget.checked)}
+            />
+            준회원에게도 공개
+          </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="important"
+              checked={important}
+              onChange={(e) => mark(e.currentTarget.checked)}
+            />
+            중요 공지로 게시 · 상단 고정
+          </label>
+        </>
+      )}
+      {kind !== "게시판" && can("투표") && (
+        <>
+          <label className="check">
+            <input
+              type="checkbox"
+              name="addPoll"
+              checked={include}
+              onChange={(e) => setInclude(e.currentTarget.checked)}
+            />
+            본문에 투표 추가
+          </label>
+          {include && (
+            <div className="stack poll-composer">
+              <p>
+                글을 저장하면 투표가 바로 시작되고 투표 페이지에도 표시됩니다.
+              </p>
+              <BallotFields inline fullOnly={kind === "공지" && !all} />
+            </div>
+          )}
+        </>
+      )}
+      {(include || (important && !x?.important)) && (
+        <>
+          <p>
+            {important && !x?.important
+              ? "중요 공지 알림을 한 번 발송합니다. 함께 만든 투표는 별도 메일을 보내지 않습니다."
+              : "참여 대상에게 투표 알림을 보냅니다."}
+          </p>
           <MailFields />
         </>
       )}
-    </Action>
+    </>
   );
 }
 export function Board({ kind }: { kind: Article["kind"] }) {
   const { data, can, route } = useApp(),
     schedule = kind === "일정";
+  const active = route[1];
+  useEffect(() => {
+    if (!active) return;
+    const frame = requestAnimationFrame(() => {
+      const el = document.getElementById("post-" + active);
+      if (el instanceof HTMLDetailsElement) {
+        el.open = true;
+        el.scrollIntoView({ block: "start" });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [active, kind]);
   const list = data.articles
     .filter((a) => a.kind === kind)
     .sort((a, b) =>
@@ -439,12 +544,18 @@ export function Board({ kind }: { kind: Article["kind"] }) {
       {!list.length && <Empty>등록된 글이 없습니다.</Empty>}
       {list.map((x) => (
         <details
-          className="card"
-          open={x.id === route[1] || schedule}
+          id={"post-" + x.id}
+          className={"card article" + (x.important ? " pinned" : "")}
+          open={x.id === route[1] || schedule || x.important}
           key={x.id}
         >
           <summary>
-            {x.important && <em>중요</em>}
+            {x.important && (
+              <em>
+                <Pin size={13} aria-hidden />
+                중요 공지
+              </em>
+            )}
             {x.cancelled && <em>취소</em>}
             {x.title}
             <span className="meta">
@@ -452,6 +563,26 @@ export function Board({ kind }: { kind: Article["kind"] }) {
             </span>
           </summary>
           <p className="whitespace-pre-wrap">{x.body}</p>
+          {schedule && <EventLocation event={x} />}
+          {x.scheduleId &&
+            data.articles
+              .filter((a) => a.id === x.scheduleId)
+              .map((a) => (
+                <div key={a.id} className="mt-3">
+                  <a href={"#/schedule/" + a.id} className="link">
+                    {a.cancelled ? "취소된 일정" : "관련 일정"} · {a.title} →
+                  </a>
+                  <p>
+                    {dateLabel(a.date)} · {a.place}
+                  </p>
+                  <EventLocation event={a} />
+                </div>
+              ))}
+          {data.ballots
+            .filter((v) => v.article === x.id)
+            .map((v) => (
+              <VoteCard v={v} key={v.id} />
+            ))}
           {schedule &&
             data.meetings
               .filter((g) => g.event === x.id)
@@ -462,6 +593,10 @@ export function Board({ kind }: { kind: Article["kind"] }) {
               ))}
           {(kind === "게시판" ? x.author === data.me?.id : can(kind)) && (
             <div className="actions mt-3">
+              {kind !== "게시판" && !x.cancelled && can("투표") && (
+                <NewVote post={x} />
+              )}
+              {kind !== "게시판" && <Reminder id={x.id} title={x.title} />}
               <Editor kind={kind} x={x} />
               <Action
                 small

@@ -4,6 +4,7 @@ import {
   type Input,
   type Member,
   type Asset,
+  type Article,
   type Role,
   assetAllowed,
   can,
@@ -20,6 +21,7 @@ import {
   enqueue,
 } from "./model.js";
 import { voteCommand, voteView } from "./ballots.js";
+import { reminderSummary, sendReminder } from "./reminders.js";
 import { finishWithdrawal, withdrawalBlocker } from "./withdrawal.js";
 function asset(x: unknown, receipt = false): Asset {
   ensure(!!x && typeof x === "object");
@@ -191,6 +193,10 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     audit(id);
     return;
   }
+  if (action === "sendReminder") {
+    audit(sendReminder(c, m, p, time));
+    return;
+  }
   if (action === "article" || action === "deleteArticle") {
     const old = p.id ? find(c.articles, p.id) : null;
     const kind = old?.kind || one(p.kind, ["공지", "일정", "게시판"] as const);
@@ -201,6 +207,11 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     );
     if (action === "deleteArticle") {
       ensure(old);
+      ensure(
+        !c.ballots.some((v) => v.article === old.id) &&
+          !c.articles.some((a) => a.scheduleId === old.id),
+        "투표나 공지가 연결된 글은 삭제할 수 없습니다.",
+      );
       ensure(
         !c.meetings.some((g) => g.event === old.id),
         "회의에 연결한 일정은 삭제할 수 없습니다.",
@@ -215,14 +226,52 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
         /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(date) &&
           Number.isFinite(Date.parse(date)),
       );
+    const scheduleId =
+      kind === "공지"
+        ? str(p.scheduleId ?? old?.scheduleId ?? "", 100, true)
+        : "";
+    if (scheduleId)
+      ensure(
+        find(c.articles, scheduleId).kind === "일정",
+        "일정을 확인해 주세요.",
+      );
+    const address =
+      kind === "일정" ? str(p.address ?? old?.address ?? "", 180, true) : "";
+    let point: Article["point"] = null;
+    if (kind === "일정") {
+      const coords =
+        p.point === undefined && old?.address === address ? old.point : p.point;
+      if (coords != null) {
+        const { lat, lng } = coords as Input;
+        ensure(
+          address &&
+            typeof lat === "number" &&
+            typeof lng === "number" &&
+            lat >= -90 &&
+            lat <= 90 &&
+            lng >= -180 &&
+            lng <= 180,
+          "주소와 지도 좌표를 확인해 주세요.",
+        );
+        point = { lat, lng };
+      }
+      if (p.cancelled === true && old)
+        ensure(
+          !c.ballots.some((v) => v.article === old.id && !v.closed),
+          "연결된 투표를 먼저 마감해 주세요.",
+        );
+    }
     const row = {
+      scheduleId,
+      address,
+      point,
       id: old?.id || id,
       kind,
       title: str(p.title),
       body: str(p.body, 8000),
       date,
       author: old?.author || m.id,
-      by: old?.by || m.name,
+      by: kind === "공지" ? "홈스틸 OB 운영진" : old?.by || m.name,
       all: kind === "일정" || (kind === "공지" && p.all === true),
       important: kind === "공지" && p.important === true,
       place: kind === "일정" ? str(p.place, 150) : "",
@@ -239,6 +288,24 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
             title: row.title,
             place: row.place,
           });
+    if (p.poll) {
+      ensure(typeof p.poll === "object" && kind !== "게시판");
+      const vote = voteCommand(
+        c,
+        m,
+        {
+          ...p.poll,
+          action: "newVote",
+          article: row.id,
+          meeting: "",
+          noMail: notify || p.noMail === true,
+          exclude: p.exclude,
+          mailFullOnly: p.mailFullOnly,
+        },
+        time,
+      );
+      audit(vote);
+    }
     if (notify) enqueue(c, "공지", row.id, p, time);
     return;
   }
@@ -559,6 +626,7 @@ export function view(c: Club, a: Actor) {
     rules: active ? c.rules : [],
     members,
     contacts,
+    reminders: active ? reminderSummary(c, active) : [],
     meetings,
     articles: active ? c.articles.filter((x) => full || x.all) : [],
     ballots: active ? c.ballots.flatMap((v) => voteView(c, active, v)) : [],

@@ -48,6 +48,9 @@ export type Meeting = {
 };
 export type Article = {
   id: string;
+  scheduleId?: string;
+  address?: string;
+  point?: { lat: number; lng: number } | null;
   kind: "공지" | "게시판" | "일정";
   title: string;
   body: string;
@@ -68,6 +71,7 @@ export type Rule = {
 };
 export type Ballot = {
   id: string;
+  article?: string;
   title: string;
   singleCandidate?: string;
   nomination?: boolean;
@@ -117,7 +121,9 @@ export type Entry = {
 export type Mail = {
   id: string;
   uid: string;
-  kind: "공지" | "일반 투표" | "회의 시작" | "미납";
+  kind: "공지" | "일정" | "일반 투표" | "회의 시작" | "미납";
+  reminder?: boolean;
+  fullOnly?: boolean;
   target: string;
   created: number;
 };
@@ -210,6 +216,12 @@ export const eligible = (m: Member, v: Ballot, g?: Meeting) =>
       (!g.foundersOnly || m.founder) &&
       (v.electorate !== "현장" || g.attendance.includes(m.id))
     : m.full || v.electorate === "준회원 포함");
+export function canReadParent(c: Club, m: Member, v: Ballot) {
+  if (!v.article) return true;
+  return c.articles.some(
+    (a) => a.id === v.article && a.kind !== "게시판" && (a.all || m.full),
+  );
+}
 export const assetAllowed = (m: Member, a: Asset) =>
   !m.withdrawalAt &&
   (can(m, "회의") || a.scope === "준회원" || (a.scope === "정회원" && m.full));
@@ -246,7 +258,7 @@ export function assess(b: Ballot) {
 }
 export function allowedMail(c: Club, j: Mail) {
   const m = c.members.find((x) => x.id === j.uid);
-  if (!m || m.withdrawalAt) return false;
+  if (!m || m.withdrawalAt || (j.fullOnly && !m.full)) return false;
   const latest = c.rules.at(-1);
   if (
     latest &&
@@ -259,8 +271,19 @@ export function allowedMail(c: Club, j: Mail) {
       (a) =>
         a.id === j.target &&
         a.kind === "공지" &&
-        a.important &&
+        (a.important || j.reminder === true) &&
         (m.full || a.all),
+    );
+  if (j.kind === "일정")
+    return (
+      j.reminder === true &&
+      c.articles.some(
+        (a) =>
+          a.id === j.target &&
+          a.kind === "일정" &&
+          !a.cancelled &&
+          (m.full || a.all),
+      )
     );
   if (j.kind === "회의 시작")
     return c.meetings.some(
@@ -272,6 +295,8 @@ export function allowedMail(c: Club, j: Mail) {
         v.id === j.target &&
         !v.meeting &&
         v.status === "진행" &&
+        canReadParent(c, m, v) &&
+        (!j.reminder || !v.joined.includes(m.id)) &&
         eligible(m, v),
     );
   return (
@@ -291,12 +316,20 @@ export function enqueue(
   if (p.noMail === true) return;
   const exclude = Array.isArray(p.exclude) ? p.exclude : [];
   for (const m of c.members) {
-    const j = { id: uid(), uid: m.id, kind, target, created: time };
+    const j = {
+      id: uid(),
+      uid: m.id,
+      kind,
+      target,
+      created: time,
+      fullOnly: p.mailFullOnly === true,
+    };
     if (exclude.includes(m.id) || !allowedMail(c, j)) continue;
     if (
       c.mail.some(
         (x) =>
           x.kind === kind &&
+          !x.reminder &&
           x.uid === m.id &&
           x.target === target &&
           (kind !== "미납" || kst(x.created) === kst(time)),

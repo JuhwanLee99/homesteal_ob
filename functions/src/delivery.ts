@@ -9,13 +9,19 @@ import { readClub } from "./store.js";
 
 const routes = {
   공지: "notice",
+  일정: "schedule",
   "회의 시작": "meet",
   "일반 투표": "vote",
   미납: "fees",
 };
 const sendScope = "https://www.googleapis.com/auth/gmail.send";
 const address = /^[^\s<>@,;:"]+@[^\s<>@,;:"]+\.[^\s<>@,;:"]+$/;
-export type Envelope = { to: string; subject: string; text: string };
+export type Envelope = {
+  to: string;
+  subject: string;
+  html?: string;
+  text: string;
+};
 export function acceptsMail(
   enabled: boolean,
   probeOnly: boolean,
@@ -83,36 +89,103 @@ export function compose(
     return null;
   const m = c.members.find((x) => x.id === j.uid);
   if (!m || !address.test(m.email)) return null;
-  const kind = j.kind === "공지" ? "중요 공지" : j.kind;
-  const title = (
-    j.kind === "공지"
-      ? c.articles
-      : j.kind === "일반 투표"
-        ? c.ballots
-        : j.kind === "회의 시작"
-          ? c.meetings
-          : c.fees
-  )
-    .find((x) => x.id === j.target)
-    ?.title.replace(/[\r\n]+/g, " ")
-    .trim();
+  const post = c.articles.find((x) => x.id === j.target);
+  const event =
+    post?.kind === "일정"
+      ? post
+      : c.articles.find((x) => x.id === post?.scheduleId && x.kind === "일정");
+  const meeting = c.meetings.find((x) => x.id === j.target);
+  const title =
+    (
+      post ||
+      meeting ||
+      c.ballots.find((x) => x.id === j.target) ||
+      c.fees.find((x) => x.id === j.target)
+    )?.title
+      .replace(/[\r\n]+/g, " ")
+      .trim() || j.kind;
+  const kind = post?.important ? "중요 공지" : j.kind;
   const link =
     origin +
     "/#/" +
     routes[j.kind] +
     (probe ? "" : "/" + encodeURIComponent(j.target));
+  const [note, action] = {
+    공지: [
+      j.reminder
+        ? "아래 공지에서 준비 사항을 다시 확인해 주세요."
+        : "새로운 중요 공지가 올라왔습니다. 자세한 안내는 공지에서 확인해 주세요.",
+      "공지 확인하기",
+    ],
+    일정: [
+      "모임 일시와 장소를 다시 안내드립니다. 출발 전에 일정과 위치를 확인해 주세요.",
+      "일정과 위치 보기",
+    ],
+    "일반 투표": [
+      j.reminder
+        ? "아직 투표에 참여하지 않으셨습니다. 마감 전에 의견을 들려주세요."
+        : "새 투표가 시작됐습니다. 안건과 선택지를 확인하고 의견을 들려주세요.",
+      "투표 참여하기",
+    ],
+    "회의 시작": [
+      "회의가 시작됐습니다. 회의실에서 출석을 확인하고 발표자료와 안건을 열어 보세요.",
+      "회의실 입장하기",
+    ],
+    미납: [
+      "회비 납부 내역을 확인해 주세요. 이미 입금하셨다면 입금 확인을 요청하실 수 있습니다.",
+      "내 회비 확인하기",
+    ],
+  }[j.kind];
+  const intro = probe
+    ? "최고운영자에게만 보내는 수신 확인 메일입니다. 실제 공지나 투표는 등록되지 않았습니다."
+    : note;
+  const when = event || meeting;
+  const lines = when
+    ? [
+        event?.cancelled
+          ? "일정 취소"
+          : when.date.replace("T", " ") + " (한국시간)",
+        when.place,
+        event?.address,
+      ].filter((s): s is string => !!s)
+    : [];
+  const subject =
+    "[홈스틸 OB] " +
+    (probe
+      ? "[발송 시험] " + kind
+      : (j.reminder ? "다시 안내드립니다 · " : kind + " · ") + title);
+  const guide = "홈스틸 OB에 가입한 Google 계정으로 로그인해 주세요.";
+  const footer = "홈스틸 OB 운영진 드림";
+  const escape = (s: string) =>
+    s
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
   return {
     to: m.email,
-    subject: "[홈스틸 OB] " + (probe ? "[발송 시험] " + kind : kind + " 안내"),
+    subject,
     text: [
-      probe
-        ? "최고운영자에게만 보내는 수신 확인 메일입니다. 실제 공지나 투표는 등록되지 않았습니다."
-        : "홈스틸 OB " + kind + " 안내입니다.",
-      title,
+      "안녕하세요. 홈스틸 OB 운영진입니다.",
       "",
-      "가입한 Google 계정으로 아래 링크를 열어 주세요.",
+      title,
+      ...lines,
+      intro,
+      "",
+      guide,
+      footer,
+      "",
+      action,
       link,
     ].join("\n"),
+    html: `<div lang="ko" style="max-width:540px;margin:auto;padding:26px;font:16px/1.7 sans-serif;color:#2e2226;background:#fffcf7;border-top:5px solid #661c32">
+      <strong style="color:#661c32">HOMESTEAL OB　·　${escape(kind)}${j.reminder ? " 재안내" : ""}</strong>
+      <h1 style="font-size:22px;line-height:1.4;word-break:keep-all">${escape(title)}</h1>
+      <p>안녕하세요. 홈스틸 OB 운영진입니다.<br>${escape(intro)}</p>
+      ${lines.length ? `<p style="padding:14px;background:#f7efe4">${lines.map(escape).join("<br>")}</p>` : ""}
+      <a href="${escape(link)}" style="display:inline-block;padding:12px 20px;border-radius:8px;background:#661c32;color:#fff;text-decoration:none">${action}</a>
+      <p style="font-size:14px;color:#65555a">${guide}</p><p>${footer}</p></div>`,
   };
 }
 

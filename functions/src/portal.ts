@@ -52,7 +52,7 @@ export const handler = (preview: boolean) =>
           !!process.env.CLUB_FROM &&
           !!process.env.CLUB_BASE_URL;
         ensure(
-          mailEnabled || p.action !== "remind",
+          mailEnabled || !["remind", "sendReminder"].includes(p.action),
           "이메일 발송 설정이 필요합니다.",
         );
         const data = await commit(

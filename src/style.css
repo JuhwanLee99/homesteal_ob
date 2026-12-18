@@ -956,3 +956,111 @@ summary em {
     background: linear-gradient(#55132a 15%, transparent 65%);
   }
 }
+
+.article {
+  scroll-margin-top: 84px;
+}
+.article summary {
+  padding-block: 5px;
+  font-size: 1.08rem;
+}
+.article summary .meta {
+  margin-top: 6px;
+  font-size: 0.89rem;
+}
+.article.pinned {
+  border-color: #ddc1b2;
+  background: linear-gradient(100deg, #fffaf0, white 68%);
+  box-shadow: inset 4px 0 var(--wine);
+}
+.article.pinned summary em {
+  background: var(--wine);
+  color: #fff;
+  box-shadow: none;
+  gap: 5px;
+}
+.article.pinned summary em svg {
+  color: var(--gold);
+}
+.article > .ballot,
+.event-place,
+.article > .button {
+  margin-top: 16px;
+}
+.article > .actions {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.article .link,
+.ballot .link {
+  min-height: 44px;
+}
+.article .ballot,
+.poll-composer,
+.event-place,
+.place-form {
+  border-radius: 12px;
+  padding: 16px;
+  background: #faf6ef;
+  border: 1px solid var(--line);
+}
+.article .ballot {
+  background: white;
+  border-left: 4px solid var(--gold);
+}
+.event-place strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.event-place svg {
+  flex-shrink: 0;
+  color: var(--wine);
+}
+.event-place .actions {
+  column-gap: 16px;
+}
+.ob-map {
+  height: 235px;
+  width: 100%;
+  border-radius: 10px;
+  isolation: isolate;
+  background: #efe5d6;
+}
+.ob-map .leaflet-control-zoom a {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+}
+.ob-pin::after {
+  content: "";
+  display: block;
+  width: 24px;
+  height: 24px;
+  background: var(--wine);
+  border: 3px solid white;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  box-shadow: 0 1px 5px #351a2388;
+}
+.place-form small,
+.event-place small {
+  font: inherit;
+  font-size: 0.86rem;
+  letter-spacing: normal;
+  color: #645459;
+}
+@media (max-width: 520px) {
+  .article .ballot,
+  .event-place,
+  .place-form,
+  .poll-composer {
+    padding: 12px;
+  }
+  .event-place .actions {
+    column-gap: 8px;
+  }
+  .article > .actions {
+    gap: 4px 12px;
+  }
+}

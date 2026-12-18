@@ -32,7 +32,10 @@ export function actorFromToken(
       : token.uid === process.env.CLUB_ADMIN_UID,
   };
 }
-export const handler = (preview: boolean) =>
+export const handler = (
+  preview: boolean,
+  simulation?: typeof import("./rehearsal.js").rehearse,
+) =>
   onCall(
     {
       region,
@@ -46,6 +49,13 @@ export const handler = (preview: boolean) =>
       try {
         const p = req.data as Input;
         ensure(p && typeof p.action === "string", "잘못된 요청입니다.");
+        if (p.rehearsal !== undefined) {
+          ensure(
+            p.rehearsal === true && preview && simulation && a.root,
+            "지정된 테스트 관리자만 연습할 수 있습니다.",
+          );
+          return await simulation(db, a, p);
+        }
         if (p.action === "findPlaces") {
           ensure(!preview, "미리보기에서는 좌표를 직접 입력해 주세요.");
           return await findPlaces(await readClub(db), a, p);

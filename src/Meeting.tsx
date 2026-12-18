@@ -21,7 +21,7 @@ import {
   type Room,
 } from "./ui";
 import { VoteCard, NewVote } from "./Voting";
-import { upload, readFile } from "./api";
+import { rehearsal, upload, readFile } from "./api";
 import type { Asset } from "../functions/src/model";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -159,7 +159,13 @@ function Attendance({ g }: { g: Room }) {
     const t = setInterval(() => tick(Date.now()), 5000);
     return () => clearInterval(t);
   }, []);
-  const url = location.origin + "/#/meet/" + g.id + "/" + g.qr;
+  const url =
+    location.origin +
+    (rehearsal ? "/?rehearsal=1" : "/") +
+    "#/meet/" +
+    g.id +
+    "/" +
+    g.qr;
   return (
     <details className="card">
       <summary>출석 관리 · {g.attendance.length}명 출석</summary>
@@ -434,7 +440,7 @@ function Presentation({ g, screen }: { g: Room; screen: boolean }) {
               {f.original && (
                 <DownloadAction key={f.original.id} file={f.original} />
               )}
-              {host && f.pdf && (
+              {host && !rehearsal && f.pdf && (
                 <Action
                   label="공개 범위"
                   small
@@ -459,7 +465,7 @@ function Presentation({ g, screen }: { g: Room; screen: boolean }) {
             </div>
           </div>
         ))}
-      {host && <AddMaterial g={g} />}
+      {host && !rehearsal && <AddMaterial g={g} />}
     </section>
   );
 }
@@ -519,9 +525,53 @@ function RoomPage({ g, screen }: { g: Room; screen: boolean }) {
               />
             ) : (
               <Action label="회의 시작" command={{ action: "start", id: g.id }}>
-                <MailFields />
+                {rehearsal ? (
+                  <p>
+                    가상 회원으로 회의 진행을 연습합니다. 실제 알림과 메일은
+                    발송되지 않습니다.
+                  </p>
+                ) : (
+                  <MailFields />
+                )}
               </Action>
             ))}
+        </div>
+      )}
+      {rehearsal && host && (
+        <div className="card between">
+          <div>
+            <strong>진행 연습</strong>
+            <p>
+              {g.finished
+                ? "다시 연습하려면 초기화해 주세요."
+                : g.open
+                  ? "출석 후 안건을 시작하면 가상 회원의 투표를 진행할 수 있습니다."
+                  : "회의 시작 후 출석과 표결을 연습할 수 있습니다."}
+            </p>
+          </div>
+          <div className="actions">
+            {g.open && g.attendance.length < g.roster && (
+              <Action
+                label="가상 회원 일괄 출석"
+                command={{ action: "practiceAttendance", id: g.id }}
+              >
+                <p>
+                  진행자 본인을 포함해 가상 창립회원 {g.roster}명 모두 출석
+                  처리할까요?
+                </p>
+              </Action>
+            )}
+            <Action
+              small
+              label="연습 초기화"
+              command={{ action: "practiceReset", confirm: true }}
+            >
+              <p>
+                현재 연습의 출석, 후보, 투표 기록과 발표 위치를 지우고 회의 시작
+                전으로 돌아갑니다.
+              </p>
+            </Action>
+          </div>
         </div>
       )}
       {host && g.open && <Attendance g={g} />}
@@ -593,7 +643,7 @@ export function Meetings({ screen = false }: { screen?: boolean }) {
   return (
     <>
       <Title title="회의실" kicker="MEETINGS">
-        {can("회의") && (
+        {!rehearsal && can("회의") && (
           <Action label="회의 만들기" primary command={{ action: "meeting" }}>
             <label>
               연결할 일정

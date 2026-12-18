@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { PolicyLinks } from "./Policies";
-import { preview, demo, practiceUsers, signIn } from "./api";
+import { rehearsal, preview, demo, practiceUsers, signIn } from "./api";
 import { Park } from "./Park";
 export function Login() {
   const [stay, keep] = useState(true),
@@ -21,7 +21,13 @@ export function Login() {
         <div>
           <img width="70" height="70" src="/homesteal.png" alt="홈스틸" />
           <h1>홈스틸 OB</h1>
-          {preview && <em className="mb-3">테스트 사이트 · 모의 운영</em>}
+          {preview && (
+            <em className="mb-3">
+              {rehearsal
+                ? "총회 연습실 · 관리자 전용"
+                : "테스트 사이트 · 모의 운영"}
+            </em>
+          )}
           <p>
             중앙대학교 공과대학 야구동아리
             <br />

@@ -642,3 +642,45 @@ test("운영자 정회원 승인 확인창은 연습 환경의 미발송 상태�
   await d.getByRole("button", { name: "정회원 승인" }).click();
   await expect(row.getByRole("button", { name: "준회원 전환" })).toBeVisible();
 });
+
+test("총회 연습실에서 가상 출석과 모의 투표 후 초기화한다", async ({
+  page,
+}) => {
+  await enter(page, "captain");
+  await page.goto("/?rehearsal=1#/meet/practice-founding");
+  await expect(page.getByText("총회 연습 · 가상 회원 전용")).toBeVisible();
+  const btn = (name: string) => page.getByRole("button", { name, exact: true });
+  const act = async (name: string) => {
+    await btn(name).first().click();
+    const modal = page.getByRole("dialog");
+    await modal.getByRole("button", { name, exact: true }).click();
+    await expect(modal).toHaveCount(0);
+  };
+  await act("회의 시작");
+  await act("가상 회원 일괄 출석");
+  await expect(page.getByText("출석 관리 · 10명 출석")).toBeVisible();
+  await act("투표 시작");
+  await expect(btn("가상 회원 투표")).toBeVisible();
+  await expect(
+    page
+      .getByRole("link", { name: "회의장 화면" })
+      .evaluate((a) => (a as HTMLAnchorElement).href),
+  ).resolves.toContain("?rehearsal=1#/screen/");
+  await fit(page);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "test-results/rehearsal.png", fullPage: true });
+  await act("가상 회원 투표");
+  await expect(page.getByText("9 / 10명 참여")).toBeVisible();
+  await page.getByRole("radio", { name: "찬성", exact: true }).check();
+  page.once("dialog", (d) => d.accept());
+  await btn("투표 제출").click();
+  await expect(page.getByText("10 / 10명 참여")).toBeVisible();
+  await act("마감");
+  await expect(page.getByText(/가결/).first()).toBeVisible();
+  await act("회의 종료");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await act("연습 초기화");
+  await expect(btn("회의 시작")).toBeVisible();
+  await expect(btn("가상 회원 투표")).toHaveCount(0);
+  await fit(page);
+});

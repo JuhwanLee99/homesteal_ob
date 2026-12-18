@@ -5,6 +5,11 @@ declare global {
 }
 export const demo = __PRACTICE__;
 export const preview = import.meta.env.MODE === "preview";
+export const rehearsal =
+  (preview || demo) &&
+  new URLSearchParams(location.search).get("rehearsal") === "1";
+let rehearsalRevision = "";
+let roomUpdates: BroadcastChannel | undefined;
 const config = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
@@ -112,11 +117,20 @@ export async function searchPlaces(address: string, zone: string) {
   });
 }
 export async function request(p: Input, poll = false): Promise<View | null> {
+  if (rehearsal) p = { ...p, rehearsal: true };
   if (__PRACTICE__) {
     const r = await (await practice(poll ? { ...p, revision: rev } : p)).json();
     if (r.revision < rev) return null;
     rev = r.revision;
     return r.data || null;
+  }
+  if (rehearsal) {
+    const result = await call<(View & { revision: string }) | null>(
+      poll ? { ...p, revision: rehearsalRevision } : p,
+    );
+    if (result) rehearsalRevision = result.revision;
+    if (p.action !== "read") roomUpdates?.postMessage("changed");
+    return result;
   }
   const check = /^#\/meet\/(check-[a-f0-9-]{36})(?:\/|$)/.exec(location.hash);
   return call<View>(
@@ -127,6 +141,23 @@ export async function subscribe(cb: () => void) {
   if (__PRACTICE__) {
     const tid = setInterval(cb, 1100);
     return () => clearInterval(tid);
+  }
+  if (rehearsal) {
+    if (typeof BroadcastChannel !== "undefined") {
+      roomUpdates = new BroadcastChannel("ob-rehearsal");
+      roomUpdates.onmessage = cb;
+    }
+    const refresh = () => {
+      if (document.visibilityState === "visible") cb();
+    };
+    const timer = setInterval(refresh, 4000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      roomUpdates?.close();
+      roomUpdates = undefined;
+    };
   }
   const f = await cloud();
   return f.db.onSnapshot(
@@ -141,6 +172,7 @@ async function cloudFile(id: string, file?: File, signal?: AbortSignal) {
   const url = new URL(
     `https://asia-northeast3-${config.projectId}.cloudfunctions.net/${preview ? "previewFiles" : "clubFiles"}`,
   );
+  if (rehearsal) url.searchParams.set("rehearsal", "1");
   if (!file) url.searchParams.set("id", id);
   const headers = new Headers({
     Authorization: "Bearer " + (await user.getIdToken()),
@@ -161,6 +193,7 @@ async function cloudFile(id: string, file?: File, signal?: AbortSignal) {
   return response;
 }
 export async function upload(file: File, scope: string) {
+  if (rehearsal) throw Error("연습용 자료는 교체할 수 없습니다.");
   if (!file.size || file.size > 25 * 1024 * 1024)
     throw Error("파일은 25MB까지 등록할 수 있습니다.");
   const transfer = __PRACTICE__

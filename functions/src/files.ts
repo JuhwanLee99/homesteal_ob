@@ -5,10 +5,14 @@ import { onRequest, HttpsError } from "firebase-functions/v2/https";
 import { actorFromToken } from "./portal.js";
 import { readClub } from "./store.js";
 import { fileAccess, validateUpload } from "./club.js";
+import type { Actor } from "./model.js";
 import { Fault, str, uid } from "./model.js";
 
 // Check the requesting site and the member's current permissions on every transfer.
-export const fileHandler = (preview: boolean) =>
+export const fileHandler = (
+  preview: boolean,
+  practice?: { prefix: string; actor: Actor },
+) =>
   onRequest(
     {
       region: "asia-northeast3",
@@ -55,12 +59,32 @@ export const fileHandler = (preview: boolean) =>
       }
       try {
         const actor = actorFromToken(token, preview);
+        const rehearsal = req.query.rehearsal !== undefined;
+        if (
+          rehearsal &&
+          (!preview ||
+            !practice ||
+            req.query.rehearsal !== "1" ||
+            !actor.root ||
+            req.method !== "GET")
+        ) {
+          res.status(403).end();
+          return;
+        }
         const db = getFirestore(),
-          prefix = preview ? "preview/club/" : "";
+          prefix = rehearsal
+            ? practice!.prefix
+            : preview
+              ? "preview/club/"
+              : "";
         const club = await readClub(db, undefined, prefix);
         const bucket = getStorage().bucket(bucketName);
         if (req.method === "GET") {
-          const id = fileAccess(club, actor, str(req.query.id));
+          const id = fileAccess(
+            club,
+            rehearsal ? practice!.actor : actor,
+            str(req.query.id),
+          );
           const [data] = await bucket.file("club/" + id).download();
           res.set("Content-Disposition", "attachment");
           res.type("application/octet-stream").send(data);

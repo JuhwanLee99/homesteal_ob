@@ -27,7 +27,15 @@ import { Fees } from "./Finance";
 import { PolicyPage, PolicyLinks } from "./Policies";
 import { Suspended } from "./Withdrawal";
 import { type View, Ctx, useApp, dateLabel, Empty, MemberBadges } from "./ui";
-import { preview, watch, request, subscribe, signOut, demo } from "./api";
+import {
+  rehearsal,
+  preview,
+  watch,
+  request,
+  subscribe,
+  signOut,
+  demo,
+} from "./api";
 import type { Input } from "../functions/src/model";
 import "@fontsource-variable/noto-sans-kr";
 import "@fontsource/oswald/latin-700.css";
@@ -156,6 +164,7 @@ function Layout() {
   if (page === "screen" && m.roles.includes("회의"))
     return (
       <main className="stage stack">
+        {rehearsal && <strong>총회 연습 · 모의 표결</strong>}
         <Meetings screen />
       </main>
     );
@@ -223,6 +232,7 @@ function Layout() {
         </a>
         <nav>
           {nav
+            .filter(([key]) => !rehearsal || ["meet", "vote"].includes(key))
             .filter(([key]) => m.full || !fullOnly.includes(key))
             .map(([key, title, Icon]) => (
               <a
@@ -239,7 +249,10 @@ function Layout() {
         <div className="mt-auto">
           <PolicyLinks />
           <div className="row">
-            <a href="#/account" className="min-w-0 flex-1">
+            <a
+              href={rehearsal ? "#/meet" : "#/account"}
+              className="min-w-0 flex-1"
+            >
               <b>{m.name}</b>
               {demo && <p>로컬 연습</p>}
               <MemberBadges />
@@ -251,12 +264,30 @@ function Layout() {
         </div>
       </aside>
       <main id="main" tabIndex={-1} className="desk stack">
-        {preview && (
-          <p className="alert">
-            테스트 환경 · 모의 자료만 등록해 주세요. 이메일은 발송되지 않습니다.
-          </p>
+        {rehearsal ? (
+          <div className="alert between">
+            <strong>총회 연습 · 가상 회원 전용</strong>
+            <span>
+              운영 기록에 반영되지 않으며 알림과 이메일을 보내지 않습니다.
+            </span>
+          </div>
+        ) : (
+          preview && (
+            <p className="alert">
+              테스트 환경 · 모의 자료만 등록해 주세요. 이메일은 발송되지
+              않습니다.
+              {data.root && (
+                <a
+                  className="link"
+                  href="/?rehearsal=1#/meet/practice-founding"
+                >
+                  총회 연습실 입장
+                </a>
+              )}
+            </p>
+          )
         )}
-        {live && (
+        {!rehearsal && live && (
           <a
             role="status"
             className="alert"
@@ -281,7 +312,10 @@ function Layout() {
   );
 }
 function routeNow() {
-  return (location.hash.slice(2) || "home").split("/");
+  const route = (location.hash.slice(2) || "home").split("/");
+  if (rehearsal && !["meet", "screen", "vote"].includes(route[0]))
+    return ["meet", "practice-founding"];
+  return route;
 }
 function App() {
   const [id, auth] = useState<string | null>(null),
@@ -358,7 +392,7 @@ function App() {
     const off = subscribe(f);
     window.addEventListener("online", f);
     window.addEventListener("focus", f);
-    const timer = demo ? 0 : setInterval(f, 60000);
+    const timer = demo || rehearsal ? 0 : setInterval(f, 60000);
     return () => {
       void off.then((stop) => stop());
       window.removeEventListener("online", f);

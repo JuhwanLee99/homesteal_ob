@@ -10,7 +10,7 @@ import {
 } from "./model.js";
 import { apply, view } from "./club.js";
 // Keep documents under Firestore's size limit. Only changed chunks are written.
-function chunks(c: Club) {
+export function chunks(c: Club) {
   const map = new Map<string, string>();
   // Participation and anonymous aggregate counts live in different documents.
   const sections = {

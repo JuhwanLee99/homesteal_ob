@@ -2,8 +2,39 @@ import type { Plugin } from "vite";
 import { fixture, actor } from "./fixture.ts";
 import { apply, view, fileAccess } from "../functions/src/club.ts";
 import { ensure, can, uid, Fault } from "../functions/src/model.ts";
+import { exercise } from "../functions/src/rehearsal.ts";
+
+function mockRoom() {
+  const c = fixture(),
+    g = c.meetings[0],
+    v = c.ballots[0];
+  c.members = c.members.filter((m) => m.full);
+  c.articles = c.articles.filter((a) => a.id === g.event);
+  c.history = [];
+  c.fees = [];
+  g.id = v.meeting = "practice-founding";
+  g.all = false;
+  g.open = false;
+  g.attendance = [];
+  g.qr = "";
+  g.expires = 0;
+  v.status = "준비";
+  v.joined = [];
+  v.counts.fill(0);
+  apply(c, actor("captain"), {
+    action: "newVote",
+    meeting: g.id,
+    kind: "후보 미정",
+    title: "제2호 · 임원 선출",
+    electorate: "현장",
+    quorum: 6,
+  });
+  return c;
+}
 export function demo(): Plugin {
   const allowed = ["captain", "batter", "pitcher", "rookie", "newbie"];
+  let room = mockRoom(),
+    roomRev = 0;
   let club = fixture(),
     revision = 0;
   const files = new Map<
@@ -53,6 +84,26 @@ export function demo(): Plugin {
             return send({ id: key });
           }
           const p = JSON.parse(raw.toString());
+          if (p.rehearsal === true) {
+            ensure(a.root);
+            if (p.action === "read" && roomRev === p.revision)
+              return send({ revision: roomRev });
+            if (p.action !== "read") {
+              const next = structuredClone(room);
+              if (p.action === "practiceReset") {
+                ensure(p.confirm === true);
+                room = mockRoom();
+              } else {
+                exercise(next, a, p);
+                room = next;
+              }
+              roomRev++;
+            }
+            return send({
+              revision: roomRev,
+              data: { ...view(room, a), mailEnabled: false },
+            });
+          }
           if (p.action === "download") {
             const f = files.get(fileAccess(club, a, p.id));
             ensure(f);

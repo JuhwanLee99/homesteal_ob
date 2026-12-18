@@ -5,7 +5,8 @@ import { getApp, deleteApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import { getStorage } from "firebase-admin/storage";
 import { getFirestore } from "firebase-admin/firestore";
-import { commit } from "../lib/store.js";
+import { createHash } from "node:crypto";
+import { commit, readClub } from "../lib/store.js";
 
 if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || ""))
   throw Error("Requires local emulator");
@@ -21,7 +22,7 @@ Object.assign(process.env, {
   CLUB_PREVIEW_END: new Date(Date.now() + 60000).toISOString(),
   CLUB_PREVIEW_ADMIN_HASH: "",
 });
-const { previewFiles } = await import("../lib/preview.js");
+const { previewFiles, previewPortal } = await import("../lib/preview.js");
 const { clubFiles, portal } = await import("../lib/index.js");
 const db = getFirestore();
 const actor = { uid: "local-root", email: "local@example.test", root: true };
@@ -45,7 +46,7 @@ mock.method(getAuth(), "verifyIdToken", async (key) => ({
 }));
 const data = Buffer.from("%PDF-1.7 test");
 const name = "발표 자료.pdf";
-async function send(key, id, from = origin, route = previewFiles) {
+async function send(key, id, from = origin, route = previewFiles, rehearsal) {
   const headers = {
     origin: from,
     authorization: key ? "Bearer " + key : "",
@@ -55,7 +56,7 @@ async function send(key, id, from = origin, route = previewFiles) {
     method: id ? "GET" : "POST",
     headers,
     get: (k) => headers[k.toLowerCase()],
-    query: { id },
+    query: { id, rehearsal },
     rawBody: data,
   };
   const res = new EventEmitter();
@@ -133,6 +134,107 @@ try {
       },
       data,
     });
+  const normal = await readClub(db, undefined, "preview/club/");
+  const seed = structuredClone(normal);
+  const g = seed.meetings[0];
+  g.foundersOnly = true;
+  g.roster = 3;
+  const host = {
+    ...seed.members[0],
+    id: "practice-host",
+    email: "host@example.test",
+    full: true,
+    founder: true,
+  };
+  seed.members = [
+    host,
+    { ...host, id: "m2", roles: [] },
+    { ...host, id: "m3", roles: [] },
+  ];
+  await db
+    .doc("preview/rehearsal/control/template")
+    .create({ template: JSON.stringify(seed) });
+  const exercise = (action, p = {}, email = actor.email) =>
+    previewPortal.run({
+      auth: {
+        uid: actor.uid,
+        token: {
+          uid: actor.uid,
+          email,
+          email_verified: true,
+          firebase: { sign_in_provider: "google.com" },
+        },
+      },
+      data: { action, rehearsal: true, noMail: false, ...p },
+    });
+  await assert.rejects(invoke(actor.uid, { action: "read", rehearsal: true }));
+  await assert.rejects(exercise("read"));
+  await assert.rejects(exercise("read", {}, "other@example.test"));
+  assert.equal(
+    (await send(actor.uid, id, origin, previewFiles, "1")).code,
+    403,
+  );
+  process.env.CLUB_PREVIEW_ADMIN_HASH = createHash("sha256")
+    .update(actor.email)
+    .digest("hex");
+  await assert.rejects(exercise("read", {}, "other@example.test"));
+  const base = await exercise("read");
+  assert.equal(base.me.id, host.id);
+  assert.equal(base.mailEnabled, false);
+  assert.equal(await exercise("read", { revision: base.revision }), null);
+  assert.equal(
+    (await send(actor.uid, "", origin, previewFiles, "1")).code,
+    403,
+  );
+  assert.deepEqual(
+    (await send(actor.uid, id, origin, previewFiles, "1")).body,
+    data,
+  );
+  assert.equal((await send(actor.uid, id, live, clubFiles, "1")).code, 403);
+  for (const action of [
+    "approve",
+    "sendReminder",
+    "article",
+    "material",
+    "practiceReset",
+  ])
+    await assert.rejects(exercise(action));
+  await exercise("start", { id: g.id });
+  await exercise("practiceAttendance", { id: g.id });
+  const created = await exercise("newVote", {
+    meeting: g.id,
+    kind: "일반 안건",
+    title: "모의 표결",
+    electorate: "현장",
+    quorum: 2,
+  });
+  const vote = { id: created.ballots[0].id };
+  await exercise("openVote", vote);
+  const batch = () =>
+    exercise("practiceVotes", { ...vote, index: 0, amount: 2, before: 0 });
+  const tries = await Promise.allSettled([batch(), batch()]);
+  assert.equal(tries.filter((t) => t.status === "fulfilled").length, 1);
+  const voted = await exercise("cast", { ...vote, index: 1 });
+  assert.equal(voted.ballots[0].total, 3);
+  assert(!voted.ballots[0].result);
+  const end = await exercise("close", vote);
+  assert.deepEqual(end.ballots[0].result.counts, [2, 1, 0]);
+  assert.equal(
+    (await readClub(db, undefined, "preview/rehearsal/")).mail.length,
+    0,
+  );
+  assert((await db.collection("preview/rehearsal/outbox").get()).empty);
+  const reset = await exercise("practiceReset", { confirm: true });
+  assert(
+    !reset.meetings[0].open &&
+      !reset.meetings[0].attendance.length &&
+      !reset.ballots.length,
+  );
+  assert.deepEqual(await readClub(db, undefined, "preview/club/"), normal);
+  process.env.CLUB_PREVIEW_ADMIN_HASH = "";
+  console.log(
+    "OK: rehearsal isolation, admin access, files, duplicate ballots, no mail and reset",
+  );
   const me = await invoke(actor.uid, { action: "read" });
   assert.equal(me.root, true);
   assert.equal(me.mailEnabled, false);

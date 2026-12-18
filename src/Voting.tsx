@@ -1,3 +1,4 @@
+import { rehearsal } from "./api";
 import { useState } from "react";
 import {
   useApp,
@@ -161,6 +162,7 @@ export function BallotFields({
 export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
   const { can, busy, run, data } = useApp(),
     [choice, pick] = useState(-1);
+  const remaining = v.possible - v.total - (v.allowed && !v.joined ? 1 : 0);
   const ratio = v.possible ? Math.round((100 * v.total) / v.possible) : 0;
   const cmd = (action: string) => ({ action, id: v.id });
   const result = v.result;
@@ -384,6 +386,38 @@ export function VoteCard({ v, screen = false }: { v: Vote; screen?: boolean }) {
               {!v.meeting && <MailFields />}
             </Action>
           )}
+          {rehearsal && v.meeting && v.status === "진행" && remaining > 0 && (
+            <Action
+              label="가상 회원 투표"
+              command={{ ...cmd("practiceVotes"), before: v.total }}
+            >
+              <p>
+                진행자 본인의 표는 제외됩니다. 표를 나누려면 인원을 줄이고 다시
+                실행하세요.
+              </p>
+              <label>
+                선택 항목
+                <select name="index">
+                  {v.options.map((option, i) => (
+                    <option key={i} value={i}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                투표 인원 (최대 {remaining}명)
+                <input
+                  type="number"
+                  name="amount"
+                  defaultValue={remaining}
+                  min={1}
+                  max={remaining}
+                  required
+                />
+              </label>
+            </Action>
+          )}
           {v.status === "진행" && (
             <Action label="일시정지" command={cmd("pause")} />
           )}
@@ -469,7 +503,7 @@ export function Voting() {
   return (
     <>
       <Title title="투표" kicker="BALLOTS">
-        {can("투표") && <NewVote />}
+        {!rehearsal && can("투표") && <NewVote />}
       </Title>
       {!list.length && (
         <Empty>

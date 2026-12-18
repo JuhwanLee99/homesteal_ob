@@ -2,7 +2,7 @@
 
 [처음으로](../README.md) · [기능과 권한](FEATURES.md) · [작업 규칙](../AGENTS.md)
 
-실행 코드는 [feat/linked-events](https://github.com/JuhwanLee99/homesteal_ob/tree/feat/linked-events)에 있습니다. Node.js 22에서 저장소 루트와 `functions`의 의존성을 각각 설치합니다.
+실행 코드는 [master](https://github.com/JuhwanLee99/homesteal_ob/tree/master)에 있습니다. Node.js 22에서 저장소 루트와 `functions`의 의존성을 각각 설치합니다.
 
 ```sh
 npm ci
@@ -18,6 +18,7 @@ npm run dev:demo
 4. 별도 탭에서 준회원으로 접속해 명단과 회비에 접근할 수 없는지 확인합니다. 운영자가 일반 투표를 만들고 준회원 참여를 허용하면 투표할 수 있습니다.
 5. 운영자가 일정을 등록하고 연습용 주소와 좌표를 입력합니다. 중요 공지에 그 일정을 연결하고 본문에 투표를 추가합니다. 회원이 공지에서 투표하면 투표 페이지에서도 제출 상태와 동일한 집계가 표시되는지 확인합니다.
 6. 투표의 리마인드 대상에서 참여자가 빠졌는지 확인하고 **발송 연습**을 누릅니다. 로컬 연습은 외부 주소 검색과 지도 타일 요청을 생략하고 메모리에만 발송 요청을 보관합니다. 서버를 재시작하면 변경 사항이 사라집니다. 실제 명단과 회의자료는 사용하지 않습니다.
+7. 운영자 탭에서 로컬 주소 뒤에 `/?rehearsal=1#/meet/practice-founding`을 붙입니다. 가상 출석과 표결을 진행한 뒤 초기화하고 원래 데모의 기록이 유지되는지 확인합니다. 로컬 예제는 두 안건만 제공하며 발표자료는 포함하지 않습니다.
 
 ## 검사 명령
 
@@ -26,14 +27,14 @@ npm run dev:demo
 | `npm run check` | 웹과 공유 TypeScript 코드의 타입 검사 |
 | `npm test` | 회원·안건·출석·동의·자료·회계·메일 권한과 링크 미리보기, 글과 투표의 공개 범위, 리마인드 재검사와 좌표 검증 |
 | `npm run share-card` | 로컬 글꼴, 로고와 구장 배경을 사용해 1200×630 공유 이미지를 생성 |
-| `npm run test:db` | Firestore 에뮬레이터에서 동시 투표, 무기명 저장 분리, 동시 리마인드 요청, 발송 자격 재검사, 탈퇴 동시 접수·완료와 구독 해제, 파일 접근 거부와 재가입 확인 |
-| `npm run test:ui` | Chromium에서 PC·모바일 크기, 회원가입, 집계, PDF 동기화, 관리 화면, 상단 공지와 투표 페이지 연동, 지도 핀과 리마인드 연습 검사 |
+| `npm run test:db` | Firestore 에뮬레이터에서 동시 승인 시 모의 메일 한 통, 연습실 격리와 초기화, 동시 투표, 무기명 저장 분리, 동시 리마인드 요청, 발송 자격 재검사, 탈퇴 동시 접수·완료와 구독 해제, 파일 접근 거부와 재가입 확인 |
+| `npm run test:ui` | Chromium에서 PC·모바일 크기, 회원가입, 집계, PDF 동기화, 관리 화면, 상단 공지와 투표 페이지 연동, 지도 핀과 리마인드, 승인 안내와 모의 총회 진행 검사 |
 | `npm run build` | 웹 번들과 Cloud Functions 빌드 |
 | `npm run build:preview` | 테스트용 함수를 호출하는 웹 번들 생성 |
 
 브라우저 검사는 먼저 `npx playwright install chromium`을 실행합니다. 로컬 포트 5195와 5196을 비워 두세요. 검사 중 생성한 PNG는 `test-results/`에 저장됩니다. README에 반영할 때는 시연 데이터만 있는지 확인한 뒤 필요한 파일만 `docs/images/`에 복사합니다.
 
-화면 변경 시 PC와 모바일에서 기본 접힘 상태, 개별 링크를 통한 본문 열기, 글자 잘림과 가로 넘침을 확인합니다. 달력은 `calendar.png`와 `calendar-mobile.png`, 공지와 투표는 `notice-list.png`, `notice-poll.png`, `notice-results.png`, `reminder-mobile.png`로 기록합니다. 각 화면을 검토한 뒤 README의 미리보기와 기능 안내의 실제 버튼명, 대상, 제약 사항을 같은 변경에 포함합니다.
+화면 변경 시 PC와 모바일에서 기본 접힘 상태, 개별 링크를 통한 본문 열기, 글자 잘림과 가로 넘침을 확인합니다. 달력은 `calendar.png`와 `calendar-mobile.png`, 공지와 투표는 `notice-list.png`, `notice-poll.png`, `notice-results.png`, `reminder-mobile.png`로 기록합니다. 승인은 `approval-mobile.png`, 총회 연습은 `rehearsal.png`로 기록합니다. 각 화면을 검토한 뒤 README의 미리보기와 기능 안내의 실제 버튼명, 대상, 제약 사항을 같은 변경에 포함합니다.
 
 데이터베이스 검사는 Firebase CLI와 Java 21이 필요합니다. `demo-`로 시작하는 로컬 프로젝트를 이용합니다. 빌드와 테스트 명령은 배포를 수행하지 않습니다.
 
@@ -47,6 +48,8 @@ npm run dev:demo
 
 - **웹**에서 Firebase를 사용할 때는 루트의 `.env.example` 항목을 `.env.local`에 채웁니다. Google 제공자와 사용할 도메인을 확인합니다. 브라우저로 전달되는 변수에 서버 비밀키를 넣지 않습니다.
 - **테스트용 함수**는 `functions/.env.<프로젝트 ID>.local`에서 `CLUB_PREVIEW_ADMIN_HASH`, `CLUB_PREVIEW_END`, `CLUB_PREVIEW_ORIGIN`, `CLUB_PREVIEW_BUCKET`만 읽어 준비합니다. 관리자 식별값은 인증된 Google 이메일을 소문자로 바꿔 계산한 SHA-256이고 종료 시각은 시간대가 있는 ISO 형식입니다. 허용할 테스트 채널의 HTTPS 출처를 끝 슬래시 없이 지정합니다. 테스트 파일은 매번 Google 인증과 파일별 권한을 확인하는 함수로 전달합니다. 이 값들은 공개 저장소에 넣지 않습니다. 함수 빌드 후 `node scripts/preview-functions.mjs <프로젝트 ID>`로 별도 폴더를 구성합니다. Hosting 미리보기 만료와 함수 종료 시각은 별도입니다.
+- **총회 연습실**은 별도 테스트 채널에서만 제공합니다. `preview/rehearsal/control/template`의 `template` 문자열은 가상 진행자(`practice-host`)와 가상 회원, 일정, 회의 한 건(`practice-founding`), 준비 중인 안건, 빈 출석·메일·이력 목록으로 구성한 `Club` JSON입니다. 파일은 테스트 버킷에 새 ID로 등록한 모의 자료만 연결합니다. 실제 회원 식별자와 운영 파일 참조를 복제하지 않습니다.
+- `previewPortal`은 관리자와 만료 시각을 검사하고 연습 경로에만 기록합니다. 초기화는 위 원본에서 연습 상태를 복원합니다. `previewFiles`에서는 이 모드의 다운로드만 허용합니다. 운영 함수는 연습 요청을 거부합니다. 같은 브라우저의 탭은 변경을 즉시 알리고 다른 기기는 화면이 보일 때 4초마다 변경 여부를 확인합니다.
 - **처음 가입**할 때 회칙이 비어 있으면 지정한 최고관리자만 가입할 수 있습니다. 운영에서는 **회칙 → 회칙 등록 → 제정 전 회칙안**으로 실제 가입에 사용할 회칙안을 등록합니다. 검증용 회칙과 모의 자료는 운영으로 복사하지 않습니다.
 - **운영용 함수**에서는 `functions/.env.<프로젝트 ID>`에 확인된 Google 사용자 UID, Firebase 기본 버킷 이름과 운영 출처를 설정합니다. 운영 환경 변수 파일과 배포 패키지에서 미리보기 설정을 제외합니다. `portal`은 운영 회원과 회의 정보를 처리합니다. `clubFiles`는 Google 인증, 출처와 파일별 권한을 검사하고 비공개 버킷과 파일을 주고받습니다. 파일 저장 창에 표시되는 링크는 브라우저에서만 잠시 유효합니다.
 - **메일**은 기본값 `CLUB_MAIL_ENABLED=false`에서 대기열을 생성하지 않습니다. Gmail API를 켜고 전용 발신 계정에서 Google 계정 식별과 `gmail.send` 권한만 오프라인으로 승인합니다. 발신 주소를 확인한 후 Secret Manager의 `CLUB_GMAIL`에 `email`, `clientId`, `clientSecret`, `refreshToken`을 JSON으로 저장합니다. 비밀값은 파일과 명령행 인수에 넣지 않습니다.
@@ -59,6 +62,7 @@ npm run dev:demo
 - 주소 입력은 [카카오 우편번호 서비스](https://postcode.map.kakao.com/guide), 좌표 후보는 [Photon](https://github.com/komoot/photon), 지도는 Leaflet과 [OpenStreetMap 표준 타일](https://operations.osmfoundation.org/policies/tiles/)을 사용합니다. 별도 API 키 없이 이용하며 공개 검색 서비스의 응답 정확도와 가용성은 보장되지 않습니다. 건물 주소만 검색하고 위치를 확인한 뒤 저장합니다. 검색은 버튼을 누를 때만 실행하며 지도 출처를 표시합니다. 자동 완성이나 대량 검색, 타일 사전 내려받기를 추가하지 않습니다.
 - `portal`에서 현재 일정 담당자 자격을 검사한 뒤 같은 도로명 주소에 저장된 좌표를 우선 제안합니다. 새 검색은 외부에 건물 주소를 전달하고, 우편번호가 양쪽 모두 있는 경우 불일치하는 후보를 제외합니다. 같은 주소의 응답을 함수 인스턴스에서 최대 한 시간 동안 재사용합니다.
 - 공지의 `scheduleId`는 일정을 가리키고 투표의 `article`은 원글을 가리킵니다. 글과 투표를 함께 작성하면 하나의 트랜잭션에 저장합니다. 게시글에 개표 결과를 따로 저장하지 않습니다. 일정의 `pinned` 필드는 미지정 시 해제 상태이며 서버 트랜잭션에서 동시에 두 건까지만 허용합니다.
+- 정회원 승인 시 등급 변경과 함께 승인 식별자를 저장하고 당사자 한 명의 발송을 요청합니다. 발송 직전에 현재 승인 식별자와 회원 자격을 다시 비교합니다. 승인 알림을 처음 배포할 때는 새 메일 유형을 지원하는 `sendClubMail`을 먼저 반영하고 `portal`을 갱신합니다. 가입자 명단을 순회하며 소급 발송하지 않습니다.
 - `sendReminder`는 대상 수와 최근 발송 요청 시각을 확인하고 회원별로 요청을 만듭니다. `sendClubMail`은 발송 직전 공개 범위와 참여 자격을 확인합니다. 발송 장애가 의심되면 대기열과 Gmail 보낸편지함을 먼저 대조합니다. 이미 보낸 메일은 배포를 되돌려도 회수할 수 없습니다.
 
 ## 실제 총회 전 점검

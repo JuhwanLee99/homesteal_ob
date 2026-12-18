@@ -256,12 +256,105 @@ test("동률 후보를 누락하지 않고 관리자가 결선 후보를 선택�
   });
   assert.deepEqual(c.ballots[2].counts, [0, 0, 0]);
 });
+test("회원 담당자의 본인 창립 지정과 회계 담당자의 본인 면제는 허용하되 본인 입금 승인은 차단한다", () => {
+  const c = fixture(),
+    id = player.uid;
+  const founder = { action: "founder", id, founder: false };
+  const fee = c.fees.find((f) => f.member === id)!;
+  const exempt = { action: "exempt", id: fee.id, reason: "모의 면제" };
+  apply(c, admin, { action: "roles", id, roles: ["회원"] });
+  apply(c, player, founder);
+  apply(c, player, { ...founder, founder: true });
+  assert.equal(view(c, player).me?.founder, true);
+  assert.throws(() => apply(c, player, exempt));
+  apply(c, admin, { action: "roles", id, roles: ["회계"] });
+  assert.throws(() => apply(c, player, founder));
+  apply(c, player, { action: "request", id: fee.id, memo: "모의 입금" });
+  assert.throws(() => apply(c, player, { action: "paid", id: fee.id }), /본인/);
+  apply(c, player, exempt);
+  assert.equal(fee.state, "면제");
+  assert.equal(c.ledger.length, 0);
+});
+test("창립회원 지정과 해제를 중복 요청해도 자격은 한 번만 바뀐다", () => {
+  const c = fixture(),
+    id = admin.uid;
+  const request = { action: "founder", id };
+  assert.throws(() => apply(c, admin, request));
+  assert.throws(() => apply(c, player, { ...request, founder: false }));
+  const n = c.history.length;
+  for (const founder of [false, false, true, true]) {
+    apply(c, admin, { ...request, founder });
+    assert.equal(view(c, admin).me?.founder, founder);
+  }
+  assert.equal(c.history.length, n + 2);
+  assert.throws(
+    () =>
+      apply(c, admin, {
+        action: "founder",
+        id: c.ballots[0].joined[0],
+        founder: false,
+      }),
+    /참여 중/,
+  );
+});
+test("종료된 회의의 온라인 후속 투표는 차단하고 현장 기록은 허용한다", () => {
+  const c = fixture(),
+    v = c.ballots[0],
+    id = v.id;
+  apply(c, admin, { action: "close", id });
+  apply(c, admin, { action: "finish", id: v.meeting });
+  apply(c, admin, { action: "void", id, reason: "표결 정정" });
+  for (const action of ["runoff", "redo"]) {
+    assert.throws(() => apply(c, admin, { action, id }), /종료된 회의/);
+  }
+  assert.equal(c.ballots.length, 1);
+  apply(c, admin, {
+    action: "manual",
+    id,
+    counts: [7, 1, 0],
+    eligible: 8,
+    reason: "거수",
+  });
+  assert.equal(c.ballots[1].status, "마감");
+  assert.equal(c.ballots[1].parent, id);
+});
+test("단독 후보의 고정 찬성 기준과 과반을 구분한다", () => {
+  const b = fixture().ballots[0];
+  b.kind = "단독 후보";
+  b.status = "마감";
+  b.counts = [6, 4, 0];
+  assert.equal(assess(b).outcome, "찬성 기준 미달");
+  b.majority = true;
+  assert.equal(assess(b).outcome, "당선");
+  b.counts = [5, 5, 0];
+  assert.equal(assess(b).outcome, "과반 미달");
+});
+test("장부 재시도는 막고 새 거래는 같은 항목과 금액으로도 등록한다", () => {
+  const c = fixture(),
+    entry = {
+      action: "entry",
+      date: "2026-05-05",
+      amount: 10000,
+      title: "대관",
+      expense: true,
+    };
+  const first = { ...entry, requestId: uid() };
+  assert.throws(() => apply(c, admin, entry));
+  assert.throws(() => apply(c, player, first));
+  apply(c, admin, first);
+  assert.throws(() => apply(c, admin, first), /이미 등록/);
+  assert.equal(c.ledger.length, 1);
+  assert(!("requestId" in view(c, player).ledger[0]));
+  apply(c, admin, { ...entry, requestId: uid() });
+  assert.equal(c.ledger.length, 2);
+});
 test("회계 중복 승인과 비공개 증빙", () => {
   const c = fixture(),
     id = c.fees[1].id,
     receipt = { id: uid(), name: "증빙.pdf" };
   apply(c, admin, {
     action: "entry",
+    requestId: uid(),
     opening: true,
     date: "2026-05-01",
     amount: 100000,
@@ -271,6 +364,7 @@ test("회계 중복 승인과 비공개 증빙", () => {
   assert.throws(() => apply(c, admin, { action: "paid", id }));
   apply(c, admin, {
     action: "entry",
+    requestId: uid(),
     date: "2026-05-05",
     amount: 10000,
     title: "대관",

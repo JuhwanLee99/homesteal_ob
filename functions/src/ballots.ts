@@ -170,6 +170,10 @@ export function voteCommand(c: Club, m: Member, p: Input, time: number) {
     );
     const manual = action === "manual",
       run = action === "runoff";
+    ensure(
+      manual || !g?.finished,
+      "종료된 회의에서는 온라인 재투표나 결선을 준비할 수 없습니다.",
+    );
     if (run) ensure(assess(v).outcome === "결선 필요");
     else ensure(v.status === "무효", "기존 투표를 먼저 무효 처리해 주세요.");
     const options = run ? votingOptions(p.options) : [...v.options];

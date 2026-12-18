@@ -138,6 +138,11 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
       if (action === "founder") {
         ensure(t.full);
         ensure(
+          typeof p.founder === "boolean",
+          "새로고침 후 창립회원 여부를 다시 설정해 주세요.",
+        );
+        if (t.founder === p.founder) return;
+        ensure(
           !t.founder ||
             !c.ballots.some(
               (v) =>
@@ -147,7 +152,7 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
             ),
           "먼저 참여 중인 창립총회 표결을 마감하거나 무효 처리해 주세요.",
         );
-        t.founder = !t.founder;
+        t.founder = p.founder;
       } else {
         ensure(t.id !== a.uid && (a.root || !t.roles.length));
         if (action === "approve") {
@@ -269,11 +274,16 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
         );
         point = { lat, lng };
       }
-      if (p.cancelled === true && old)
+      if (p.cancelled === true && old) {
         ensure(
           !c.ballots.some((v) => v.article === old.id && !v.closed),
           "연결된 투표를 먼저 마감해 주세요.",
         );
+        ensure(
+          !c.meetings.some((g) => g.event === old.id && g.open),
+          "진행 중인 회의를 먼저 종료한 뒤 일정을 취소해 주세요.",
+        );
+      }
     }
     const pinned =
       kind === "일정" &&
@@ -540,12 +550,25 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
   }
   if (action === "entry") {
     ensure(can(m, "회계"));
+    const requestId = p.requestId;
+    ensure(
+      typeof requestId === "string" &&
+        /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(
+          requestId,
+        ),
+      "새로고침 후 거래를 다시 입력해 주세요.",
+    );
+    ensure(
+      !c.ledger.some((e) => e.requestId === requestId),
+      "이미 등록된 요청입니다. 입력창을 닫고 장부를 확인해 주세요.",
+    );
     const amount = num(p.amount, 1, 1000000000) * (p.expense === true ? -1 : 1);
     const title = p.opening === true ? "기초 잔액" : str(p.title);
     if (title === "기초 잔액")
       ensure(!c.ledger.some((e) => e.title === title), "이미 이월했습니다.");
     c.ledger.push({
       id,
+      requestId,
       title,
       amount,
       date: day(p.date),

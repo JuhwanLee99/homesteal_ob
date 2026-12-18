@@ -113,6 +113,7 @@ export type Fee = {
 };
 export type Entry = {
   id: string;
+  requestId?: string;
   title: string;
   amount: number;
   date: string;
@@ -254,7 +255,9 @@ export function assess(b: Ballot) {
                   ? "당선"
                   : "가결"
                 : b.kind === "단독 후보"
-                  ? "과반 미달"
+                  ? b.majority
+                    ? "과반 미달"
+                    : "찬성 기준 미달"
                   : "부결";
   return { outcome, need, recommended: outcome === "결선 필요" ? tie : [] };
 }

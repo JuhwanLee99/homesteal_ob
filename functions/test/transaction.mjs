@@ -209,6 +209,25 @@ try {
   assert.equal(messages.at(-1).to, applicant.email);
   await confirmation.delete();
   console.log("OK: concurrent approval produces one recipient and one send");
+  const designate = () => run("founder", { id: applicant.uid, founder: true });
+  await Promise.all([designate(), designate()]);
+  const club = await readClub(db);
+  assert.equal(club.members.find((m) => m.id === applicant.uid).founder, true);
+  assert.equal(club.history.filter((h) => h.action === "founder").length, 1);
+  const expense = {
+    requestId: crypto.randomUUID(),
+    title: "모의 대관료",
+    date: "2028-02-29",
+    amount: 10000,
+    expense: true,
+  };
+  const entries = await Promise.allSettled([
+    run("entry", expense),
+    run("entry", expense),
+  ]);
+  assert.equal(entries.filter((r) => r.status === "fulfilled").length, 1);
+  assert.deepEqual((await readClub(db)).ledger.map((e) => e.amount), [-10000]);
+  console.log("OK: concurrent founder designation and manual expense retry");
   const endpoint =
     "http://" +
     process.env.FIRESTORE_EMULATOR_HOST +

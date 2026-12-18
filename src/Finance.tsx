@@ -10,6 +10,10 @@ import {
   useApp,
 } from "./ui";
 import { upload, saveFile } from "./api";
+function EntryRequestId() {
+  const [requestId] = useState(() => crypto.randomUUID());
+  return <input type="hidden" name="requestId" value={requestId} />;
+}
 export function Fees() {
   const { data: d, can, route, notify } = useApp(),
     [period, set] = useState(""),
@@ -89,6 +93,7 @@ export function Fees() {
               return p;
             }}
           >
+            <EntryRequestId />
             <label>
               공개 항목명
               <input name="title" required />
@@ -235,7 +240,8 @@ export function Fees() {
               <div>
                 <h3>{x.title}</h3>
                 <p>
-                  {x.date} · {x.event}
+                  {x.date}
+                  {x.event && " · " + x.event}
                 </p>
               </div>
               <strong>{money(x.amount)}</strong>

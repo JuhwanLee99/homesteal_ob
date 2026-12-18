@@ -34,7 +34,9 @@ npm run dev:demo
 
 브라우저 검사는 먼저 `npx playwright install chromium`을 실행합니다. 로컬 포트 5195와 5196을 비워 두세요. 검사 중 생성한 PNG는 `test-results/`에 저장됩니다. README에 반영할 때는 시연 데이터만 있는지 확인한 뒤 필요한 파일만 `docs/images/`에 복사합니다.
 
-화면 변경 시 PC와 모바일에서 기본 접힘 상태, 개별 링크를 통한 본문 열기, 글자 잘림과 가로 넘침을 확인합니다. 달력은 `calendar.png`와 `calendar-mobile.png`, 공지와 투표는 `notice-list.png`, `notice-poll.png`, `notice-results.png`, `reminder-mobile.png`로 기록합니다. 승인은 `approval-mobile.png`, 총회 연습은 `rehearsal.png`로 기록합니다. 각 화면을 검토한 뒤 README의 미리보기와 기능 안내의 실제 버튼명, 대상, 제약 사항을 같은 변경에 포함합니다.
+화면 변경 시 PC와 모바일에서 기본 접힘 상태, 개별 링크를 통한 본문 열기, 글자 잘림과 가로 넘침을 확인합니다. 달력은 `calendar.png`와 `calendar-mobile.png`, 공지와 투표는 `notice-list.png`, `notice-poll.png`, `notice-results.png`, `reminder-mobile.png`로 기록합니다. 발표자 화면은 `meeting-host.png`, 전체 화면의 안건 패널은 `presentation.png`와 `presentation-mobile.png`로 기록합니다. 승인은 `approval-mobile.png`, 총회 연습은 `rehearsal.png`로 기록합니다. 각 화면을 검토한 뒤 README의 미리보기와 기능 안내의 실제 버튼명, 대상, 제약 사항을 같은 변경에 포함합니다.
+
+발표 검증은 가상 2쪽 PDF를 이용합니다. 진행자 전체 화면에서 안건 패널을 열고 화살표 키와 쪽 선택으로 넘긴 뒤 회원 화면의 동기화를 확인합니다. 투표 시작·일시정지·재개·마감도 같은 패널에서 확인합니다. 별도 회의장 화면에서 관리 동작과 다운로드가 노출되지 않는지 점검합니다. 모바일 크기에서는 전체 화면 API를 끈 상태로 창 맞춤, 패널 닫기와 키보드 포커스 복귀를 확인합니다.
 
 데이터베이스 검사는 Firebase CLI와 Java 21이 필요합니다. `demo-`로 시작하는 로컬 프로젝트를 이용합니다. 빌드와 테스트 명령은 배포를 수행하지 않습니다.
 

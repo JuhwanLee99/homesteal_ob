@@ -4,7 +4,8 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { ensure, Fault, type Actor, type Input } from "./model.js";
-import { commit } from "./store.js";
+import { commit, readClub } from "./store.js";
+import { findPlaces } from "./places.js";
 initializeApp();
 const db = getFirestore();
 const region = "asia-northeast3";
@@ -45,6 +46,10 @@ export const handler = (preview: boolean) =>
       try {
         const p = req.data as Input;
         ensure(p && typeof p.action === "string", "잘못된 요청입니다.");
+        if (p.action === "findPlaces") {
+          ensure(!preview, "미리보기에서는 좌표를 직접 입력해 주세요.");
+          return await findPlaces(await readClub(db), a, p);
+        }
         const mailEnabled =
           !preview &&
           process.env.CLUB_MAIL_PROBE_ONLY !== "true" &&

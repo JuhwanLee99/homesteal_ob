@@ -103,6 +103,14 @@ async function practice(p: Input, file?: File) {
 async function call<T>(p: Input) {
   return (await (await cloud()).call(p)).data as T;
 }
+export async function searchPlaces(address: string, zone: string) {
+  if (__PRACTICE__ || preview) return [];
+  return call<import("../functions/src/places").Place[]>({
+    action: "findPlaces",
+    address,
+    zone,
+  });
+}
 export async function request(p: Input, poll = false): Promise<View | null> {
   if (__PRACTICE__) {
     const r = await (await practice(poll ? { ...p, revision: rev } : p)).json();

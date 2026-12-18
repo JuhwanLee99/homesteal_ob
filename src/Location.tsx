@@ -2,10 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { MapPin, Navigation, Search } from "lucide-react";
 import type { Article, Input } from "../functions/src/model";
 import type { Map as LeafletMap } from "leaflet";
-import { demo } from "./api";
+import { demo, preview, searchPlaces } from "./api";
 
 type Point = NonNullable<Article["point"]>;
-type Address = { roadAddress: string; jibunAddress: string; address: string };
+type Address = {
+  zonecode: string;
+  roadAddress: string;
+  jibunAddress: string;
+  address: string;
+};
 type Postcode = new (options: { oncomplete: (address: Address) => void }) => {
   open: () => void;
 };
@@ -141,6 +146,7 @@ function LocationMap({
 }
 type SearchResult = { label: string; point: Point };
 export function LocationFields({ article }: { article?: Article }) {
+  const [zone, setZone] = useState("");
   const [address, setAddress] = useState(article?.address || "");
   const [lat, setLat] = useState(String(article?.point?.lat ?? "")),
     [lng, setLng] = useState(String(article?.point?.lng ?? ""));
@@ -148,7 +154,8 @@ export function LocationFields({ article }: { article?: Article }) {
     [msg, say] = useState("");
   const [options, setOptions] = useState<SearchResult[]>([]),
     [show, open] = useState(!!article?.point);
-  const change = (text: string) => {
+  const change = (text: string, postal = "") => {
+    setZone(postal);
     setAddress(text);
     setLat("");
     setLng("");
@@ -168,7 +175,7 @@ export function LocationFields({ article }: { article?: Article }) {
       : undefined;
   async function lookup() {
     if (!address.trim() || busy) return;
-    if (demo) {
+    if (demo || preview) {
       say("연습 환경에서는 좌표를 직접 입력해 주세요.");
       open(true);
       return;
@@ -177,35 +184,7 @@ export function LocationFields({ article }: { article?: Article }) {
     say("");
     setOptions([]);
     try {
-      const url = new URL("https://photon.komoot.io/api/");
-      url.searchParams.set("q", address.trim());
-      url.searchParams.set("limit", "5");
-      const res = await fetch(url, {
-        signal: AbortSignal.timeout(8500),
-        referrerPolicy: "origin",
-      });
-      if (!res.ok) throw Error();
-      const data = (await res.json()) as {
-        features: {
-          geometry: { coordinates: number[] };
-          properties: Record<string, string>;
-        }[];
-      };
-      const rows = data.features.flatMap(({ geometry, properties: p }) => {
-        const [x, y] = geometry.coordinates;
-        if (!valid(y, x)) return [];
-        const label = [
-          p.state,
-          p.city,
-          p.district,
-          p.street,
-          p.housenumber,
-          p.name,
-        ]
-          .filter(Boolean)
-          .join(" ");
-        return label ? [{ label, point: { lat: y, lng: x } }] : [];
-      });
+      const rows = await searchPlaces(address.trim(), zone);
       setOptions(rows);
       say(
         rows.length
@@ -244,7 +223,10 @@ export function LocationFields({ article }: { article?: Article }) {
                 const Post = await loadPostcode();
                 new Post({
                   oncomplete: (r) =>
-                    change(r.roadAddress || r.jibunAddress || r.address),
+                    change(
+                      r.roadAddress || r.jibunAddress || r.address,
+                      r.zonecode,
+                    ),
                 }).open();
               } catch {
                 say("주소 검색을 열지 못했습니다. 직접 입력해 주세요.");
@@ -270,10 +252,23 @@ export function LocationFields({ article }: { article?: Article }) {
         )}
       </div>
       <small>
-        주소 찾기는 카카오, 위치 검색은 Photon을 사용합니다. 층·호수는 장소에
-        적고 공개된 건물 주소만 검색해 주세요.
+        주소 찾기는 카카오, 위치 검색은 기존 일정과 Photon을 사용합니다.
+        층·호수는 장소에 적고 공개된 건물 주소만 검색해 주세요.
       </small>
       {msg && <p role="status">{msg}</p>}
+      {!!options.length && (
+        <small>
+          위치 후보 · 기존 일정 또는{" "}
+          <a
+            className="link"
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noreferrer"
+          >
+            © OpenStreetMap contributors
+          </a>
+        </small>
+      )}
       {options.map((r, i) => (
         <button
           type="button"

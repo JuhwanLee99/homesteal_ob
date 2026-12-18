@@ -155,3 +155,34 @@ test("지도 좌표와 주소를 검증하고 공지 메일은 관련 일정의 
   apply(c, staff, { ...schedule, id: a.id, cancelled: true });
   assert(!allowedMail(c, job));
 });
+
+import { findPlaces } from "../functions/src/places";
+test("일정 담당자만 위치를 찾고 이전 일정 좌표를 재사용하며 우편번호가 다른 후보는 제외한다", async () => {
+  const c = fixture();
+  const p = { address: "가상시 예시로 123, 4층", zone: "00000" };
+  let count = 0;
+  const query: typeof fetch = async (url) => {
+    count++;
+    assert.equal(
+      new URL(String(url)).searchParams.get("q"),
+      "가상시 예시로 123",
+    );
+    const features = ["00000", "00001"].map((postcode) => ({
+      properties: { name: "가상 운동장", postcode, countrycode: "KR" },
+      geometry: { coordinates: [127, 37] },
+    }));
+    return Response.json({ features });
+  };
+  await assert.rejects(findPlaces(c, member, p, query));
+  assert.equal(count, 0);
+  const found = await findPlaces(c, staff, p, query);
+  assert.equal(found.length, 1);
+  assert.equal(found[0].label, "가상 운동장");
+  await findPlaces(c, staff, p, query);
+  assert.equal(count, 1);
+  const a = c.articles.find((x) => x.kind === "일정")!;
+  a.address = "가상시 예시로 123, 1층";
+  a.point = { lat: 37.2, lng: 127.2 };
+  assert.deepEqual((await findPlaces(c, staff, p, query))[0].point, a.point);
+  assert.equal(count, 1);
+});

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { apply, view, fileAccess } from "../functions/src/club";
+import { apply, view, fileAccess, validateUpload } from "../functions/src/club";
 import { fixture, actor } from "../scripts/fixture";
 import { allowedMail, assess, uid } from "../functions/src/model";
 const admin = actor("captain"),
@@ -247,4 +247,20 @@ test("회의 시작은 한 번, 안건 개시와 QR 갱신은 추가 메일 없�
   });
   apply(c, admin, { action: "openVote", id: c.ballots.at(-1)!.id });
   assert.equal(c.mail.length, 10);
+});
+
+test("회의·회계 권한이 있는 회원만 허용된 형식과 용량으로 파일을 전송한다", () => {
+  const c = fixture();
+  const check = (person: typeof admin, name = "발표 자료.pdf", size = 1024) =>
+    validateUpload(c, person, name, size);
+  assert.throws(() => check(player));
+  assert.throws(() => check(rookie));
+  assert.throws(() => check(admin, "자료.pdf.exe"));
+  assert.throws(() => check(admin, "자료.pdf", 0));
+  assert.throws(() => check(admin, "자료.doc", 25 * 1024 * 1024 + 1));
+  assert.equal(check(admin, "발표.PPTX", 25 * 1024 * 1024).name, "발표.PPTX");
+  apply(c, admin, { action: "roles", id: player.uid, roles: ["회의"] });
+  assert.equal(check(player).size, 1024);
+  apply(c, admin, { action: "roles", id: player.uid, roles: [] });
+  assert.throws(() => check(player));
 });

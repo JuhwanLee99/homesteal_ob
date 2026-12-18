@@ -527,6 +527,22 @@ export function view(c: Club, a: Actor) {
   };
 }
 export type View = ReturnType<typeof view>;
+export function validateUpload(
+  c: Club,
+  actor: Actor,
+  fileName: unknown,
+  length: unknown,
+) {
+  const m = view(c, actor);
+  ensure(
+    m.active &&
+      (can(m.me || undefined, "회의") || can(m.me || undefined, "회계")),
+  );
+  const name = str(fileName, 160),
+    size = num(length, 1, 25 * 1024 * 1024);
+  ensure(/\.(pdf|pptx?|docx?|jpe?g|png)$/i.test(name));
+  return { name, size };
+}
 export function fileAccess(c: Club, a: Actor, id: string) {
   const u = view(c, a);
   const ok =

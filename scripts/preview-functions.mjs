@@ -26,8 +26,10 @@ if (!project || !/^[a-z][a-z0-9-]{4,29}$/.test(project))
 const file = ".env." + project;
 const filtered = readFileSync("functions/" + file, "utf8")
   .split("\n")
-  .filter((line) => /^CLUB_PREVIEW_(ADMIN_HASH|END|BUCKET)=.+/.test(line));
-if (filtered.length !== 3) throw new Error("Check preview configuration");
+  .filter((line) =>
+    /^CLUB_PREVIEW_(ADMIN_HASH|END|BUCKET|ORIGIN)=.+/.test(line),
+  );
+if (filtered.length !== 4) throw new Error("Check preview configuration");
 writeFileSync(folder + "/" + file, filtered.join("\n") + "\n", { mode: 0o600 });
 if (!existsSync(folder + "/node_modules"))
   symlinkSync(

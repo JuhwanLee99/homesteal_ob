@@ -11,7 +11,7 @@
     "test": "tsx --test tests/*.test.ts",
     "test:ui": "playwright test",
     "format": "prettier --write src tests functions/src scripts vite.config.ts playwright.config.ts",
-    "test:db": "npm --prefix functions run build && firebase emulators:exec --project demo-homesteal-ob --only firestore \"node functions/test/transaction.mjs\"",
+    "test:db": "npm --prefix functions run build && firebase emulators:exec --project demo-homesteal-ob --only firestore \"node functions/test/transaction.mjs && node functions/test/preview.mjs\"",
     "build:preview": "npm run check && vite build --mode preview --outDir dist-preview"
   },
   "dependencies": {

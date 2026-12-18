@@ -124,11 +124,36 @@ export async function subscribe(cb: () => void) {
     () => cb(),
   );
 }
+async function previewFile(id: string, file?: File) {
+  const user = (await cloud()).user.currentUser;
+  if (!user || !preview) throw Error("다시 로그인해 주세요.");
+  const url = new URL(
+    `https://asia-northeast3-${config.projectId}.cloudfunctions.net/previewFiles`,
+  );
+  if (!file) url.searchParams.set("id", id);
+  const headers = new Headers({
+    Authorization: "Bearer " + (await user.getIdToken()),
+  });
+  if (file) {
+    headers.set("Content-Type", "application/octet-stream");
+    headers.set("X-File-Name", encodeURIComponent(file.name));
+  }
+  const response = await fetch(url, {
+    method: file ? "POST" : "GET",
+    headers,
+    body: file,
+    cache: "no-store",
+    redirect: "error",
+  });
+  if (!response.ok) throw Error("자료 접근 권한과 파일 형식을 확인해 주세요.");
+  return response;
+}
 export async function upload(file: File, scope: string) {
   if (!file.size || file.size > 25 * 1024 * 1024)
     throw Error("파일은 25MB까지 등록할 수 있습니다.");
   let id;
   if (__PRACTICE__) id = (await (await practice({}, file)).json()).id;
+  else if (preview) id = (await (await previewFile("", file)).json()).id;
   else {
     const ticket = await call<{ url: string; id: string }>({
       action: "prepare",
@@ -154,7 +179,11 @@ export async function readFile(id: string) {
   const p = { action: "download", id };
   const r = __PRACTICE__
     ? await practice(p)
-    : await fetch((await call<{ url: string }>(p)).url, { cache: "no-store" });
+    : preview
+      ? await previewFile(id)
+      : await fetch((await call<{ url: string }>(p)).url, {
+          cache: "no-store",
+        });
   if (!r.ok) throw Error("자료를 불러올 수 없습니다.");
   return r.blob();
 }

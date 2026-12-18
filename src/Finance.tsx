@@ -164,7 +164,7 @@ export function Fees() {
                     </Action>
                   </>
                 )}
-                {finance && x.state === "미납" && (
+                {finance && d.mailEnabled && x.state === "미납" && (
                   <Action small label="미납 안내" command={cmd("remind")}>
                     <p>
                       미납 회원에게 이메일을 보낼까요? 같은 날에는 한 번만

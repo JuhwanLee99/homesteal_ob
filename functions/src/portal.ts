@@ -2,81 +2,13 @@ import type { DecodedIdToken } from "firebase-admin/auth";
 import { createHash } from "node:crypto";
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
-import { getStorage } from "firebase-admin/storage";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-
-import { view, fileAccess, validateUpload } from "./club.js";
-import {
-  ensure,
-  Fault,
-  can,
-  uid,
-  str,
-  type Actor,
-  type Input,
-} from "./model.js";
-import { readClub, commit } from "./store.js";
+import { ensure, Fault, type Actor, type Input } from "./model.js";
+import { commit } from "./store.js";
 initializeApp();
 const db = getFirestore();
 const region = "asia-northeast3";
 
-function file(id: string) {
-  const bucket = process.env.CLUB_BUCKET;
-  ensure(
-    !!bucket && /^[a-f0-9-]{36}$/.test(id),
-    "저장소 설정을 확인해 주세요.",
-  );
-  return getStorage()
-    .bucket(bucket)
-    .file("club/" + id);
-}
-async function assets(a: Actor, p: Input) {
-  const c = await readClub(db),
-    m = view(c, a);
-  ensure(m.active && m.me);
-  if (p.action === "download") {
-    const id = fileAccess(c, a, str(p.id));
-    const [url] = await file(id).getSignedUrl({
-      action: "read",
-      version: "v4",
-      expires: Date.now() + 90000,
-      responseType: "application/octet-stream",
-      responseDisposition: "attachment",
-    });
-    return { url };
-  }
-  ensure(can(m.me, "회의") || can(m.me, "회계"));
-  if (p.action === "prepare") {
-    const id = uid(),
-      { name, size } = validateUpload(c, a, p.name, p.size);
-    const [url] = await file(id).getSignedUrl({
-      action: "write",
-      version: "v4",
-      expires: Date.now() + 300000,
-      contentType: "application/octet-stream",
-      extensionHeaders: {
-        "x-goog-if-generation-match": "0",
-        "x-goog-content-length-range": "1," + size,
-      },
-    });
-    await db
-      .doc("uploads/" + id)
-      .create({ owner: a.uid, name, size, created: Date.now(), ready: false });
-    return { url, id };
-  }
-  const id = str(p.id),
-    object = file(id),
-    ref = db.doc("uploads/" + id),
-    ticket = await ref.get();
-  ensure(ticket.get("owner") === a.uid);
-  const [metadata] = await object.getMetadata();
-  ensure(
-    Number(metadata.size) === ticket.get("size"),
-    "전송된 용량이 다릅니다.",
-  );
-  await ref.update({ ready: true });
-  return { id };
-}
 export function actorFromToken(
   token: DecodedIdToken | undefined,
   preview: boolean,
@@ -113,11 +45,23 @@ export const handler = (preview: boolean) =>
       try {
         const p = req.data as Input;
         ensure(p && typeof p.action === "string", "잘못된 요청입니다.");
-        if (["prepare", "uploaded", "download"].includes(p.action)) {
-          ensure(!preview);
-          return await assets(a, p);
-        }
-        return await commit(db, a, p, Date.now, prefix);
+        const mailEnabled =
+          !preview &&
+          process.env.CLUB_MAIL_ENABLED === "true" &&
+          !!process.env.CLUB_FROM &&
+          !!process.env.CLUB_BASE_URL;
+        ensure(
+          mailEnabled || p.action !== "remind",
+          "이메일 발송 설정이 필요합니다.",
+        );
+        const data = await commit(
+          db,
+          a,
+          mailEnabled ? p : { ...p, noMail: true },
+          Date.now,
+          prefix,
+        );
+        return { ...data, mailEnabled };
       } catch (err) {
         if (err instanceof Fault)
           throw new HttpsError("failed-precondition", err.message);

@@ -102,6 +102,8 @@ export function Check({
 }
 export function MailFields() {
   const { data } = useApp();
+  if (!data.mailEnabled)
+    return <p>이메일 발송이 꺼져 있습니다. 웹에서만 안내합니다.</p>;
   return (
     <details>
       <summary>이메일 발송 설정</summary>

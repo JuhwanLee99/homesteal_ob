@@ -526,7 +526,7 @@ export function view(c: Club, a: Actor) {
     history: active && a.root ? c.history.slice(-40).reverse() : [],
   };
 }
-export type View = ReturnType<typeof view>;
+export type View = ReturnType<typeof view> & { mailEnabled?: boolean };
 export function validateUpload(
   c: Club,
   actor: Actor,

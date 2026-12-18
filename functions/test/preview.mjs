@@ -12,12 +12,17 @@ if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST || ""))
 const origin = "https://club.example.test";
 Object.assign(process.env, {
   GCLOUD_PROJECT: "demo-homesteal-ob",
+  CLUB_ADMIN_UID: "local-root",
+  CLUB_BUCKET: "live.example.test",
+  CLUB_BASE_URL: "https://demo-homesteal-ob.web.app",
+  CLUB_MAIL_ENABLED: "false",
   CLUB_PREVIEW_BUCKET: "local.example.test",
   CLUB_PREVIEW_ORIGIN: origin,
   CLUB_PREVIEW_END: new Date(Date.now() + 60000).toISOString(),
   CLUB_PREVIEW_ADMIN_HASH: "",
 });
 const { previewFiles } = await import("../lib/preview.js");
+const { clubFiles, portal } = await import("../lib/index.js");
 const db = getFirestore();
 const actor = { uid: "local-root", email: "local@example.test", root: true };
 const run = (action, p) =>
@@ -26,10 +31,10 @@ const run = (action, p) =>
 // This process uses the synthetic account registered by transaction.mjs,
 // a local Firestore emulator, and memory-only substitutes for Auth and Storage.
 const objects = new Map();
-mock.method(getStorage(), "bucket", () => ({
+mock.method(getStorage(), "bucket", (bucket) => ({
   file: (path) => ({
-    save: async (data) => objects.set(path, Buffer.from(data)),
-    download: async () => [objects.get(path)],
+    save: async (data) => objects.set(bucket + "/" + path, Buffer.from(data)),
+    download: async () => [objects.get(bucket + "/" + path)],
   }),
 }));
 mock.method(getAuth(), "verifyIdToken", async (key) => ({
@@ -40,7 +45,7 @@ mock.method(getAuth(), "verifyIdToken", async (key) => ({
 }));
 const data = Buffer.from("%PDF-1.7 test");
 const name = "발표 자료.pdf";
-async function send(key, id, from = origin) {
+async function send(key, id, from = origin, route = previewFiles) {
   const headers = {
     origin: from,
     authorization: key ? "Bearer " + key : "",
@@ -76,7 +81,7 @@ async function send(key, id, from = origin) {
     },
   });
   const done = once(res, "finish");
-  await previewFiles(req, res);
+  await route(req, res);
   await done;
   return res;
 }
@@ -114,6 +119,68 @@ try {
   await assert.rejects(run("material", item));
   assert.deepEqual((await send(actor.uid, id)).body, data);
   assert.equal((await send("guest", id)).code, 403);
+  const live = process.env.CLUB_BASE_URL;
+  const invoke = (uid, data) =>
+    portal.run({
+      auth: {
+        uid,
+        token: {
+          uid,
+          email: "local@example.test",
+          email_verified: true,
+          firebase: { sign_in_provider: "google.com" },
+        },
+      },
+      data,
+    });
+  const me = await invoke(actor.uid, { action: "read" });
+  assert.equal(me.root, true);
+  assert.equal(me.mailEnabled, false);
+  assert.equal((await invoke("stranger", { action: "read" })).root, false);
+  assert.equal((await send(actor.uid, id, origin, clubFiles)).code, 403);
+  assert.equal((await send(actor.uid, id, live, clubFiles)).code, 403);
+  assert.equal((await send("guest", "", live, clubFiles)).code, 403);
+  const original = await send(actor.uid, "", live, clubFiles);
+  assert.equal(original.code, 200);
+  const storedId = original.body.id;
+  assert.ok(objects.has("live.example.test/club/" + storedId));
+  assert.equal((await send(actor.uid, storedId, origin)).code, 403);
+  await invoke(actor.uid, {
+    action: "article",
+    kind: "공지",
+    title: "검증 공지",
+    body: "발송하지 않음",
+    important: true,
+    noMail: false,
+  });
+  assert.equal((await db.collection("outbox").get()).size, 0);
+  const schedule = await invoke(actor.uid, {
+    action: "article",
+    kind: "일정",
+    title: "모의",
+    date: "2027-02-02T12:00",
+    body: "검증",
+    place: "시험",
+  });
+  const room = await invoke(actor.uid, {
+    action: "meeting",
+    event: schedule.articles[0].id,
+    roster: 1,
+  });
+  await invoke(actor.uid, {
+    action: "material",
+    id: room.meetings[0].id,
+    title: "검증",
+    pdf: { id: storedId, name, scope: "관리자" },
+    pages: 1,
+  });
+  for (const from of [live, live.replace(".web.app", ".firebaseapp.com")]) {
+    assert.deepEqual(
+      (await send(actor.uid, storedId, from, clubFiles)).body,
+      data,
+    );
+  }
+  assert.equal((await send("guest", storedId, live, clubFiles)).code, 403);
   process.env.CLUB_PREVIEW_END = new Date(0).toISOString();
   assert.equal((await send(actor.uid, id)).code, 403);
   console.log(

@@ -41,6 +41,8 @@
       "ignore": [
         "node_modules",
         "*.local",
+        "test",
+        "lib/preview.js",
         "*.log",
         "src",
         "tsconfig.json"

@@ -124,11 +124,11 @@ export async function subscribe(cb: () => void) {
     () => cb(),
   );
 }
-async function previewFile(id: string, file?: File, signal?: AbortSignal) {
+async function cloudFile(id: string, file?: File, signal?: AbortSignal) {
   const user = (await cloud()).user.currentUser;
-  if (!user || !preview) throw Error("다시 로그인해 주세요.");
+  if (!user) throw Error("다시 로그인해 주세요.");
   const url = new URL(
-    `https://asia-northeast3-${config.projectId}.cloudfunctions.net/previewFiles`,
+    `https://asia-northeast3-${config.projectId}.cloudfunctions.net/${preview ? "previewFiles" : "clubFiles"}`,
   );
   if (!file) url.searchParams.set("id", id);
   const headers = new Headers({
@@ -152,40 +152,16 @@ async function previewFile(id: string, file?: File, signal?: AbortSignal) {
 export async function upload(file: File, scope: string) {
   if (!file.size || file.size > 25 * 1024 * 1024)
     throw Error("파일은 25MB까지 등록할 수 있습니다.");
-  let id;
-  if (__PRACTICE__) id = (await (await practice({}, file)).json()).id;
-  else if (preview) id = (await (await previewFile("", file)).json()).id;
-  else {
-    const ticket = await call<{ url: string; id: string }>({
-      action: "prepare",
-      name: file.name,
-      size: file.size,
-    });
-    id = ticket.id;
-    const r = await fetch(ticket.url, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/octet-stream",
-        "x-goog-if-generation-match": "0",
-        "x-goog-content-length-range": "1," + file.size,
-      },
-      body: file,
-    });
-    if (!r.ok) throw Error("업로드에 실패했습니다. 다시 시도해 주세요.");
-    await call({ action: "uploaded", id });
-  }
+  const transfer = __PRACTICE__
+    ? await practice({}, file)
+    : await cloudFile("", file);
+  const { id } = await transfer.json();
   return { id, name: file.name, scope };
 }
 export async function readFile(id: string, signal?: AbortSignal) {
-  const p = { action: "download", id };
   const r = __PRACTICE__
-    ? await practice(p)
-    : preview
-      ? await previewFile(id, undefined, signal)
-      : await fetch((await call<{ url: string }>(p)).url, {
-          cache: "no-store",
-          signal,
-        });
+    ? await practice({ action: "download", id })
+    : await cloudFile(id, undefined, signal);
   if (!r.ok) throw Error("자료를 불러올 수 없습니다.");
   return r.blob();
 }

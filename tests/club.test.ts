@@ -156,6 +156,19 @@ test("준회원·비회원이 명단, 회비와 게시판에 접근하거나 승
   assert(view(c, rookie).members.length);
   assert.deepEqual(view(c, rookie).me?.roles, []);
 });
+test("관리자도 QR을 검증하고 수동 출석은 대상 지정과 권한이 필요하다", () => {
+  const c = fixture(),
+    g = c.meetings[0];
+  const q = { action: "attend", id: g.id, qr: g.qr };
+  assert.throws(() => apply(c, admin, q, g.expires), /QR/);
+  assert.throws(() => apply(c, admin, { ...q, qr: "other" }), /QR/);
+  assert.throws(() => apply(c, admin, { ...q, member: "c8" }));
+  assert.throws(() => apply(c, player, { ...q, member: "c8" }));
+  const manual = { action: "attend", id: g.id, member: "c8" };
+  assert.throws(() => apply(c, player, manual));
+  apply(c, admin, manual, g.expires);
+  assert(g.attendance.includes("c8"));
+});
 test("QR 중복 출석, 늦은 출석, 무기명, 회칙 제정 기준, 마감 후 제출", () => {
   const c = fixture(),
     g = c.meetings[0],

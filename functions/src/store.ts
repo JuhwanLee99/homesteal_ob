@@ -3,6 +3,7 @@ import {
   type Club,
   type Actor,
   type Input,
+  type Meeting,
   empty,
   ensure,
   uid,
@@ -67,6 +68,49 @@ export async function commit(
   now = () => Date.now(),
   prefix = "",
 ) {
+  // Only the server can provision a timed rehearsal. Reuse normal membership
+  // and QR checks without changing the club register, history or mail queue.
+  const check = p.action === "read" ? p.attendanceCheck : p.id;
+  if (
+    !prefix &&
+    (p.action === "read" || p.action === "attend") &&
+    typeof check === "string" &&
+    /^check-[a-f0-9-]{36}$/.test(check)
+  ) {
+    return db.runTransaction(async (tx) => {
+      const ref = db.collection("attendanceChecks").doc(check);
+      const ticket = await tx.get(ref);
+      const c = await readClub(db, tx);
+      const time = now();
+      const g = ticket.get("meeting") as Meeting | undefined;
+      if (
+        !g ||
+        g.id !== check ||
+        ticket.get("uid") !== actor.uid ||
+        !c.members.some(
+          (m) => m.id === actor.uid && m.full && !m.withdrawalAt,
+        ) ||
+        time >= g.expires + 60000
+      ) {
+        ensure(
+          p.action === "read",
+          "출석 시험 대상과 만료 시간을 확인해 주세요.",
+        );
+        return view(c, actor);
+      }
+      c.meetings.push(g);
+      if (p.action === "attend") {
+        ensure(p.member === undefined);
+        apply(c, actor, p, time);
+        if (!ticket.get("acceptedAt"))
+          tx.update(ref, {
+            "meeting.attendance": g.attendance,
+            acceptedAt: time,
+          });
+      }
+      return view(c, actor);
+    });
+  }
   if (p.action === "read")
     return view(await readClub(db, undefined, prefix), actor);
   return db.runTransaction(async (tx) => {

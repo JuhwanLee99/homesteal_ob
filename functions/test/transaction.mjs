@@ -59,6 +59,40 @@ try {
   assert.equal(preview.articles.length, 1);
   assert.equal(preview.ballots.length, 0);
   assert.equal((await readClub(db)).articles.length, 0);
+  const check = "check-" + crypto.randomUUID();
+  const ticket = db.collection("attendanceChecks").doc(check);
+  const qr = crypto.randomUUID();
+  const expires = Date.now() + 300000;
+  await ticket.create({
+    uid: a.uid,
+    meeting: {
+      id: check,
+      title: "출석 확인",
+      all: false,
+      open: true,
+      finished: false,
+      files: [],
+      attendance: [],
+      qr,
+      expires,
+    },
+  });
+  const checkRead = { action: "read", attendanceCheck: check };
+  const attend = { action: "attend", id: check, qr };
+  const other = { uid: "other", email: "other@example.test" };
+  assert.equal((await commit(db, other, checkRead)).meetings.length, 0);
+  assert.equal((await run("read")).meetings.length, 0);
+  assert.equal((await commit(db, a, checkRead)).meetings.length, 1);
+  await assert.rejects(commit(db, other, attend));
+  await assert.rejects(commit(db, a, attend, () => expires));
+  await assert.rejects(commit(db, a, { ...attend, member: a.uid }));
+  await assert.rejects(commit(db, a, { ...attend, qr: "x" }));
+  assert.equal((await ticket.get()).get("acceptedAt"), undefined);
+  await Promise.all([commit(db, a, attend), commit(db, a, attend)]);
+  assert.deepEqual((await ticket.get()).get("meeting.attendance"), [a.uid]);
+  assert.equal((await commit(db, a, checkRead)).meetings[0].attended, true);
+  assert.equal((await readClub(db)).meetings.length, 0);
+  assert.equal((await readClub(db)).mail.length, 0);
   const endpoint =
     "http://" +
     process.env.FIRESTORE_EMULATOR_HOST +

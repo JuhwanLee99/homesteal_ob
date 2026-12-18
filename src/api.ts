@@ -110,7 +110,10 @@ export async function request(p: Input, poll = false): Promise<View | null> {
     rev = r.revision;
     return r.data || null;
   }
-  return call<View>(p);
+  const check = /^#\/meet\/(check-[a-f0-9-]{36})(?:\/|$)/.exec(location.hash);
+  return call<View>(
+    check && p.action === "read" ? { ...p, attendanceCheck: check[1] } : p,
+  );
 }
 export async function subscribe(cb: () => void) {
   if (__PRACTICE__) {

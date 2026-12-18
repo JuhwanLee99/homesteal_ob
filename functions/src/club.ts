@@ -282,13 +282,17 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     const g = find(c.meetings, p.id);
     ensure(!g.finished, "종료된 회의입니다.");
     const mgr = can(m, "회의");
-    ensure(
-      mgr ||
-        (action === "attend" &&
-          meetingAllowed(m, g) &&
-          p.qr === g.qr &&
-          g.expires > time),
-    );
+    if (action === "attend" && p.member === undefined) {
+      ensure(meetingAllowed(m, g));
+      ensure(
+        g.open && !!g.qr && p.qr === g.qr && g.expires > time,
+        "만료되었거나 유효하지 않은 출석 코드입니다. 새 QR을 스캔해 주세요.",
+      );
+    } else {
+      ensure(mgr);
+      if (action === "attend" || action === "removeAttendance")
+        ensure(p.qr === undefined && !!p.member);
+    }
     if (action === "sharing") {
       const f = find(g.files, p.file);
       f.pdf.scope = one(p.pdfScope, ["관리자", "정회원", "준회원"]);
@@ -332,7 +336,10 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
           "진행 중인 투표에 참여했습니다. 먼저 마감하거나 무효 처리해 주세요.",
         );
         g.attendance = g.attendance.filter((x) => x !== t.id);
-      } else if (!g.attendance.includes(t.id)) g.attendance.push(t.id);
+      } else {
+        if (g.attendance.includes(t.id)) return;
+        g.attendance.push(t.id);
+      }
       audit(g.id, t.id);
       return;
     } else if (action === "material") {

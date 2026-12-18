@@ -234,6 +234,7 @@ export const values = (fd: FormData) => {
   for (const k of [
     "all",
     "important",
+    "pinned",
     "named",
     "publicNames",
     "noMail",
@@ -345,6 +346,7 @@ export function Action({
   small,
   title,
   transform,
+  onSaved,
 }: {
   label: string;
   title?: string;
@@ -352,6 +354,7 @@ export function Action({
   children?: ReactNode;
   primary?: boolean;
   small?: boolean;
+  onSaved?: (p: Input) => void;
   transform?: (p: Input, f: FormData) => Input | Promise<Input>;
 }) {
   const { run } = useApp();
@@ -362,7 +365,10 @@ export function Action({
           submit={label}
           onSave={async (v, f) => {
             const payload = transform ? await transform(v, f) : v;
-            if (await run({ ...payload, ...command })) close();
+            if (await run({ ...payload, ...command })) {
+              close();
+              onSaved?.(payload);
+            }
           }}
         >
           {children || <p>이 작업을 진행할까요?</p>}

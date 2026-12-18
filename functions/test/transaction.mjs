@@ -166,6 +166,24 @@ try {
     probe.delete(),
   ]);
   console.log("OK: mail claim, eligibility recheck and ambiguous response");
+  const concurrentPins = await Promise.allSettled(
+    [1, 2, 3].map((i) =>
+      run("article", {
+        kind: "일정",
+        title: "연습 " + i,
+        date: "2028-02-29T10:00",
+        place: "운동장",
+        body: "모의 일정",
+        pinned: true,
+      }),
+    ),
+  );
+  assert.equal(
+    concurrentPins.filter((r) => r.status === "fulfilled").length,
+    2,
+  );
+  assert.equal((await readClub(db)).articles.filter((x) => x.pinned).length, 2);
+  console.log("OK: concurrent event pins limited to two");
   const endpoint =
     "http://" +
     process.env.FIRESTORE_EMULATOR_HOST +

@@ -186,3 +186,27 @@ test("일정 담당자만 위치를 찾고 이전 일정 좌표를 재사용하�
   assert.deepEqual((await findPlaces(c, staff, p, query))[0].point, a.point);
   assert.equal(count, 1);
 });
+test("일정 담당자만 두 건까지 고정하고 취소하면 고정 자리가 비워진다", () => {
+  const c = fixture();
+  const item = {
+    action: "article",
+    kind: "일정",
+    title: "연습",
+    date: "2028-02-29T19:00",
+    place: "연습장",
+    body: "일정",
+    pinned: true,
+  };
+  assert.throws(() => apply(c, member, item));
+  assert.throws(() => apply(c, staff, { ...item, date: "2027-02-29T19:00" }));
+  apply(c, staff, item);
+  apply(c, staff, { ...item, title: "둘째 일정" });
+  const second = c.articles[0];
+  assert.equal(view(c, junior).articles.filter((a) => a.pinned).length, 2);
+  assert.throws(() => apply(c, staff, { ...item, title: "셋째 일정" }));
+  apply(c, staff, { ...item, id: second.id, cancelled: true });
+  assert(!second.pinned);
+  apply(c, staff, { ...item, title: "셋째 일정" });
+  assert.equal(c.articles.filter((a) => a.pinned).length, 2);
+  assert.equal(c.mail.length, 0);
+});

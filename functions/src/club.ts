@@ -224,7 +224,9 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
     if (kind === "일정")
       ensure(
         /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(date) &&
-          Number.isFinite(Date.parse(date)),
+          Number(date.slice(0, 4)) >= 1000 &&
+          Number.isFinite(Date.parse(date + "Z")) &&
+          new Date(date + "Z").toISOString().slice(0, 16) === date,
       );
     const scheduleId =
       kind === "공지"
@@ -261,7 +263,20 @@ export function apply(c: Club, a: Actor, p: Input, time = Date.now()) {
           "연결된 투표를 먼저 마감해 주세요.",
         );
     }
+    const pinned =
+      kind === "일정" &&
+      p.cancelled !== true &&
+      (p.pinned === true || (p.pinned === undefined && old?.pinned === true));
+    if (pinned)
+      ensure(
+        c.articles.filter(
+          (x) =>
+            x.kind === "일정" && x.id !== old?.id && x.pinned && !x.cancelled,
+        ).length < 2,
+        "고정 일정은 두 개까지 가능합니다. 다른 일정을 먼저 해제해 주세요.",
+      );
     const row = {
+      pinned,
       scheduleId,
       address,
       point,

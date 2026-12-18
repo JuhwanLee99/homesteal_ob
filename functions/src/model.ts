@@ -49,6 +49,7 @@ export type Meeting = {
 export type Article = {
   id: string;
   scheduleId?: string;
+  pinned?: boolean;
   address?: string;
   point?: { lat: number; lng: number } | null;
   kind: "공지" | "게시판" | "일정";

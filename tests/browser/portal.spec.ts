@@ -131,7 +131,12 @@ test("준회원 직접 접근 거부와 회원가입", async ({ browser }) => {
   await expect(p.getByText("최신입님, 반갑습니다.")).toBeVisible();
   await p.goto("/#/people");
   await expect(p.getByText("정회원만 열람할 수 있습니다.")).toBeVisible();
-  await p.goto("/#/schedule");
+  await p.goto("/#/schedule/2027-04-10");
+  const meetingEvent = p
+    .locator("main .article")
+    .filter({ hasText: "홈스틸 OB 창립총회" });
+  await expect(meetingEvent).toHaveJSProperty("open", false);
+  await meetingEvent.locator("summary").click();
   await expect(p.getByText("회의실 열기")).toBeVisible();
   await fit(p);
   const n = await browser.newPage();
@@ -452,7 +457,19 @@ test("고정 공지 안의 투표와 투표 페이지는 같은 집계와 마감
   await d.getByLabel("제목").fill("일반 소식");
   await d.getByLabel("내용", { exact: true }).fill("모임 후기");
   await d.getByRole("button", { name: "공지 작성" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(
+    admin.locator("main .article summary").filter({ hasText: "일반 소식" }),
+  ).toBeVisible();
   await expect(admin.locator("main .article").first()).toContainText(title);
+  await expect(admin.locator("main .article[open]")).toHaveCount(0);
+  await fit(admin);
+  await admin.screenshot({ path: "test-results/notice-list.png" });
+  await admin
+    .locator("main .article")
+    .filter({ hasText: title })
+    .locator("summary")
+    .click();
   await enter(user, "batter");
   await user.getByRole("link", { name: /봄 정기모임 안내/ }).click();
   const card = user.locator(".article").filter({ hasText: title });
@@ -477,14 +494,24 @@ test("고정 공지 안의 투표와 투표 페이지는 같은 집계와 마감
   await expect(inline.getByText(/1 \/ 10명 참여/)).toBeVisible();
   await inline.getByText("리마인드 메일", { exact: true }).click();
   await expect(d).toContainText("발송 대상 9명");
+  await admin.setViewportSize({ width: 390, height: 844 });
+  await d.getByLabel("정회원으로 한정").check();
+  await expect(d).toContainText("발송 대상 9명");
+  await fit(admin);
+  await admin.screenshot({ path: "test-results/reminder-mobile.png" });
   await d.getByLabel("수신 대상과 인원을 확인했습니다.").check();
   await d.getByRole("button", { name: "발송 연습" }).click();
+  await admin.setViewportSize({ width: 1440, height: 960 });
   await expect(inline).toContainText("9명 발송 연습 완료");
   await inline.getByRole("button", { name: "마감", exact: true }).click();
   await d.getByRole("button", { name: "마감", exact: true }).click();
   await expect(standalone.getByText(/집계 완료/)).toBeVisible();
   await expect(standalone.getByText(/1표/)).toBeVisible();
-  await admin.screenshot({ path: "test-results/notice-results.png" });
+  await admin.evaluate(() => window.scrollTo(0, 0));
+  await admin.screenshot({
+    path: "test-results/notice-results.png",
+    fullPage: true,
+  });
   await admin.close();
   await user.close();
 });
@@ -499,7 +526,7 @@ test("모바일에서 일정에 주소와 좌표를 저장하고 지도와 연�
   await page.getByRole("button", { name: "일정 작성" }).click();
   const dlg = page.getByRole("dialog");
   await dlg.getByLabel("제목").fill("봄 연습");
-  await dlg.getByLabel("일시 (한국시간)").fill("2028-05-20T10:00");
+  await dlg.getByLabel("일시 (한국시간)").fill("2028-06-20T10:00");
   await dlg.getByLabel("장소", { exact: true }).fill("야구장");
   await dlg.getByLabel(/도로명 주소/).fill("예시로 123");
   await dlg.getByText("위도·경도 직접 입력").click();
@@ -508,6 +535,8 @@ test("모바일에서 일정에 주소와 좌표를 저장하고 지도와 연�
   await dlg.getByLabel("내용", { exact: true }).fill("연습 안내");
   await dlg.getByRole("button", { name: "일정 작성" }).click();
   const card = page.locator("main .article").filter({ hasText: "봄 연습" });
+  await expect(card).toHaveJSProperty("open", false);
+  await card.locator("summary").click();
   await expect(
     card.getByRole("link", { name: "카카오맵 열기" }),
   ).toHaveAttribute("href", /37\.51,127\.07/);
@@ -524,4 +553,74 @@ test("모바일에서 일정에 주소와 좌표를 저장하고 지도와 연�
     "참석하시나요?",
   );
   await fit(page);
+});
+
+test("두 고정 일정과 월별 달력에서 날짜 이동·같은 날 여러 건·직접 링크·모바일 확인", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await enter(page, "captain");
+  await page.getByRole("link", { name: "일정", exact: true }).click();
+  const d = page.getByRole("dialog");
+  const make = async (title: string, date: string, pin = false) => {
+    await page.getByRole("button", { name: "일정 작성" }).click();
+    await d.getByLabel("제목").fill(title);
+    await d.getByLabel("일시 (한국시간)").fill("2028-05-" + date);
+    await d.getByLabel("장소", { exact: true }).fill("동문 야구장");
+    if (pin) await d.getByLabel(/도로명 주소/).fill("가상로 123");
+    await d.getByLabel("내용", { exact: true }).fill("모임 안내");
+    if (pin) await d.getByLabel(/일정 상단에 고정/).check();
+    await d.getByRole("button", { name: "일정 작성" }).click();
+    await expect(d).toHaveCount(0);
+  };
+  await make("정기 훈련", "06T09:00");
+  await make("선후배 교류전", "13T11:00", true);
+  await make("봄 연습", "20T10:00", true);
+  await make("정기 회의", "20T16:00");
+  await make("동문 친선전", "27T15:00");
+  const cal = page.getByRole("region", { name: "월별 일정" });
+  await expect(
+    page.getByRole("region", { name: "고정 일정" }).getByRole("link"),
+  ).toHaveCount(2);
+  await cal.getByRole("button", { name: "이전 달" }).click();
+  await expect(cal).toContainText("2028년 4월");
+  await cal.getByRole("button", { name: "다음 달" }).click();
+  await expect(cal).toContainText("2028년 5월");
+  const day = cal.getByRole("button", { name: /5월 20일 .*일정 2건/ });
+  await day.click();
+  await expect(page.locator("main .article")).toHaveCount(2);
+  await expect(page.locator("main .article[open]")).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.mouse.move(0, 0);
+  await fit(page);
+  await page.screenshot({ path: "test-results/calendar.png", fullPage: true });
+  await day.press("ArrowRight");
+  await expect(cal.getByRole("button", { name: /5월 21일/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText("등록된 일정이 없습니다.")).toBeVisible();
+  await cal.getByRole("button", { name: "오늘" }).click();
+  await expect(cal.locator('[aria-current="date"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.setViewportSize({ width: 375, height: 860 });
+  await page.getByRole("link", { name: /고정 일정.*봄 연습/ }).click();
+  await expect(page.locator("main .article")).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "카카오맵 열기" })).toBeVisible();
+  await expect(day).toHaveAttribute("aria-pressed", "true");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await fit(page);
+  await expect(page.locator("main .article[open]")).toHaveCount(1);
+  await page.locator("main .article[open] summary").click();
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: "test-results/calendar-mobile.png",
+    fullPage: true,
+  });
+  await page.reload();
+  await expect(page.locator("main .article")).toHaveCount(2);
+  await expect(day).toHaveAttribute("aria-pressed", "true");
 });

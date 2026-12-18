@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { ScheduleCalendar, selectedDay, visitDate } from "./ScheduleCalendar";
 import { Pin } from "lucide-react";
 import { BallotFields, NewVote, VoteCard } from "./Voting";
 import { LocationFields, pointFromForm, EventLocation } from "./Location";
@@ -370,6 +371,11 @@ function Editor({ kind, x }: { kind: Article["kind"]; x?: Article }) {
       primary={!x}
       label={x ? "수정" : kind + " 작성"}
       small={!!x}
+      onSaved={
+        kind === "일정"
+          ? (v) => visitDate(String(v.date).slice(0, 10))
+          : undefined
+      }
       command={{ kind, id: x?.id || "", action: "article" }}
       transform={(v, fd) => ({
         ...v,
@@ -427,6 +433,11 @@ function ArticleFields({ kind, x }: { kind: Article["kind"]; x?: Article }) {
             <input name="place" defaultValue={x?.place} required />
           </label>
           <LocationFields article={x} />
+          <Check
+            name="pinned"
+            label="일정 상단에 고정 (최대 2개)"
+            checked={x?.pinned}
+          />
           {x && (
             <Check
               name="cancelled"
@@ -529,6 +540,10 @@ export function Board({ kind }: { kind: Article["kind"] }) {
         ? a.date.localeCompare(b.date)
         : Number(b.important) - Number(a.important),
     );
+  const day = schedule ? selectedDay(list, active) : "";
+  const displayed = schedule
+    ? list.filter((x) => x.date.startsWith(day))
+    : list;
   return (
     <>
       <Title
@@ -541,13 +556,14 @@ export function Board({ kind }: { kind: Article["kind"] }) {
           <Editor kind={kind} />
         )}
       </Title>
-      {!list.length && <Empty>등록된 글이 없습니다.</Empty>}
-      {list.map((x) => (
+      {schedule && <ScheduleCalendar items={list} day={day} />}
+      {!schedule && !list.length && <Empty>등록된 글이 없습니다.</Empty>}
+      {displayed.map((x) => (
         <details
           id={"post-" + x.id}
           className={"card article" + (x.important ? " pinned" : "")}
-          open={x.id === route[1] || schedule || x.important}
-          key={x.id}
+          open={x.id === active}
+          key={x.id + "/" + (active || "")}
         >
           <summary>
             {x.important && (

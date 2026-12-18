@@ -146,7 +146,8 @@ function Layout() {
   const [expanded, toggle] = useState(false);
   useEffect(() => {
     toggle(false);
-    window.scrollTo({ top: 0 });
+    if (page !== "schedule" || !/^\d{4}-\d\d-\d\d$/.test(route[1] || ""))
+      window.scrollTo({ top: 0 });
   }, [route]);
   const m = data.me!,
     live = data.ballots.find(
